@@ -45,19 +45,21 @@ root. The only approved external inputs belong to
 - `../qflistudio-core/lib/services/studio_profile.dart`
 
 Authorize these exact manifest/path pairs, not a sibling-directory prefix.
-The coordinator selected active core
-`573d1b6eecf1c2b392ad753264a5a09f62f8335e` under core-last section 3.
+The November 28 CORE_REF wave selects active core
+`1ae4674a4b153701b0c3b3ff04b1a1b77a318611`. The previous coordinator
+selection under core-last section 3 was `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
 Baseline Full applications run `44010859843` succeeded at Lua
-`2edc9b0417775374af2b60d3f22bc34c08bc5c47` with this pin. Attempted core
+`2edc9b0417775374af2b60d3f22bc34c08bc5c47` with that historical pin. Attempted core
 `476a30acee21dc486ee2849dd8064a7be665e4d5` remains historical evidence: app
 run `45990274059` at Lua `a9e7b89f2974fed3502baae4eecbe21079b7a196` exposed
 core `UnicodeV11`, num-to-int and xterm `TargetPlatform.ohos` compatibility
-failures. Independent runner and iOS failures are not waived by this selection.
+failures. Independent runner and iOS failures were separate at that historical candidate.
 Require this one exact revision in every checkout, hook, helper and regression
 assertion. Update every static pin together, publish through the gate, and rerun
 full app, native and quality acceptance, including hook/clone checks and both
 package/intermediate verifiers, on the new Lua SHA. The historical passing run
-is selection evidence, not current acceptance. The final-core bump stays deferred.
+is historical evidence, not current acceptance. This authorized wave performs
+the previously deferred final-core bump.
 Do not use a floating ref, branch, tag, or runtime, per-job, silent or implicit
 fallback. Check real path containment so a symlink, junction or traversal cannot
 substitute another external file.

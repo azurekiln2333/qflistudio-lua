@@ -192,17 +192,18 @@ bridge 缺失必须直接失败。
 
 共享核心目录统一为 `../qflistudio-core`。
 Dart 包名仍为 `qfli_studio_core`。
-Selected core: `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
-The coordinator selected this immutable pin under core-last section 3.
-Baseline app run `44010859843` succeeded at Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with this pin.
+Selected core: `1ae4674a4b153701b0c3b3ff04b1a1b77a318611`.
+The November 28 CORE_REF wave authorizes this immutable pin.
+The previous core-last section 3 selection was `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
+Baseline app run `44010859843` succeeded at Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with that historical pin.
 Attempted core `476a30acee21dc486ee2849dd8064a7be665e4d5` remains historical evidence.
 At Lua `a9e7b89f2974fed3502baae4eecbe21079b7a196`, app run `45990274059` exposed core `UnicodeV11`, num-to-int and xterm `TargetPlatform.ohos` compatibility failures.
-The selection addresses those failures, not independent runner or iOS failures.
+The previous selection addressed those failures, not independent runner or iOS failures at that historical candidate.
 Update all active pins together before publication.
 Rerun full app, native and quality acceptance on the new published Lua SHA.
-The baseline success is selection evidence, not a new acceptance pass.
+The baseline success is historical evidence, not acceptance of the new core pin.
 No runtime, per-job, silent or floating fallback is permitted.
-The final-core bump remains deferred and does not block migration.
+This authorized wave performs the previously deferred final-core bump.
 Flutter-OH 版本为 `3.41.9+ohos-1.0.2`。
 Flutter 提交为 `62357a93d653bf844f730bb1f4b7cc9e2139d14e`。
 Dart 版本为 `3.11.5`。

@@ -23,7 +23,7 @@ import traceback
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "build/quality/reports"
 BASELINE = "2edc9b0417775374af2b60d3f22bc34c08bc5c47"
-CORE_COMMIT = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
+CORE_COMMIT = "1ae4674a4b153701b0c3b3ff04b1a1b77a318611"
 MIGRATION = ".trellis/tasks/11-26-github-cloud-migration/"
 GROUPS = {"baselineTasks", "bootstrapTasks", "installerTasks", "migrationTasks",
           "runtime", "specs", "skills", "platform"}

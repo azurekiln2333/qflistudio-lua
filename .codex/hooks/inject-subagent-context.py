@@ -63,7 +63,7 @@ FILE_TASK_JSON = "task.json"
 # Keep this exact revision aligned with every candidate pin check. Updating it
 # requires an authorized recorded SHA and coordinated acceptance reruns.
 PINNED_CORE_CONTEXT_MANIFEST = ".trellis/tasks/10-09-terminal-polish/implement.jsonl"
-PINNED_CORE_COMMIT = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
+PINNED_CORE_COMMIT = "1ae4674a4b153701b0c3b3ff04b1a1b77a318611"
 PINNED_CORE_CONTEXT_FILES = {
     "../qflistudio-core/lib/editor/terminal_pane.dart": "lib/editor/terminal_pane.dart",
     "../qflistudio-core/lib/services/studio_profile.dart": "lib/services/studio_profile.dart",
