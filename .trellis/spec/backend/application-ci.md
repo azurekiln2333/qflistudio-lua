@@ -31,10 +31,21 @@ RUNNER_TEMP. Finalize receives the job result, including setup/test failures.
 
 Checkout the app and `qflistudio-core` as sibling directories. Keep the Dart package
 identifier `qfli_studio_core`. Pin core to
-476a30acee21dc486ee2849dd8064a7be665e4d5, authorized by the November 27
-core-last ruling. Enforce that exact full SHA in checkout, helper and regression
-assertions; do not accept arbitrary revisions. A later final-core pin bump is a
-follow-up, not a blocker on this pin. Do not use unrelated local core changes.
+573d1b6eecf1c2b392ad753264a5a09f62f8335e, selected by the coordinator under
+core-last section 3. Baseline Full applications run `44010859843` succeeded at
+Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with this exact pin. Attempted
+core `476a30acee21dc486ee2849dd8064a7be665e4d5` is historical: app run
+`45990274059` at Lua `a9e7b89f2974fed3502baae4eecbe21079b7a196` exposed core
+`UnicodeV11`, num-to-int and xterm `TargetPlatform.ohos` compatibility failures
+on Android, both macOS architectures and OHOS. This selection addresses those
+failures, not the independent runner or unresolved iOS failures. Enforce the
+selected full SHA in every checkout, hook, helper and regression assertion.
+Update all active pins together, publish through the gate, and rerun full app,
+native and quality acceptance on the new Lua SHA, including runner-side package
+and intermediate verification. The baseline run is selection evidence, not a
+new acceptance pass. Never use runtime, per-job, silent or floating fallback,
+a branch, tag or unapproved revision. A final-core pin bump remains a follow-up,
+not a blocker. Do not use unrelated local core changes.
 Use Flutter-OH tag 3.41.9+ohos-1.0.2 at
 62357a93d653bf844f730bb1f4b7cc9e2139d14e, Dart 3.11.5. Verify framework/engine
 identity and retain tool/app lockfiles. Pin the tool's two Git overrides to

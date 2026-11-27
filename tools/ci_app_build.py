@@ -23,7 +23,7 @@ from inspect_lua_hap import CORE_ASSETS, REQUIRED_EXPORTS, core_source_binding, 
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE_COMMIT = "476a30acee21dc486ee2849dd8064a7be665e4d5"
+CORE_COMMIT = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
 FLUTTER_REPOSITORY = "https://gitcode.com/CPF-Flutter/flutter_flutter.git"
 FLUTTER_TAG = "3.41.9+ohos-1.0.2"
 FLUTTER_COMMIT = "62357a93d653bf844f730bb1f4b7cc9e2139d14e"

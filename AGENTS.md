@@ -46,16 +46,19 @@ Initial coordinated writer: SQL coordinator, Herdr w62:p1, 2026-11-26.
 
 Use the sibling checkout path `../qflistudio-core` for operational files and manifests.
 Keep the Dart package identifier `qfli_studio_core`.
-Keep the exact core candidate commit immutable in every tracked pin, hook, helper and workflow.
-The active candidate is `476a30acee21dc486ee2849dd8064a7be665e4d5`.
-A later explicit user-authorized candidate may replace it consistently across every pin.
-If CI fails only because of this candidate, the core-last ruling lets the coordinator choose a proven last-passing immutable SHA.
-That coordinator records the chosen SHA, updates every active pin together and reruns full acceptance.
+Keep the selected core commit immutable in every tracked pin, hook, helper and workflow.
+The coordinator selected `573d1b6eecf1c2b392ad753264a5a09f62f8335e` under core-last section 3.
+Baseline Full applications run `44010859843` succeeded at Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with this pin.
+Attempted core `476a30acee21dc486ee2849dd8064a7be665e4d5` remains historical evidence.
+At Lua `a9e7b89f2974fed3502baae4eecbe21079b7a196`, app run `45990274059` exposed its `UnicodeV11`, num-to-int and xterm `TargetPlatform.ohos` compatibility failures.
+This selection addresses those core failures, not the independent runner or iOS failures.
+Update every active pin together and rerun full app, native and quality acceptance on the new published Lua SHA.
+The old passing run is selection evidence, not acceptance of the new migration candidate.
+A later explicit user-authorized selection must replace every active pin consistently.
 Do not use a runtime, silent, per-job or floating fallback.
 Do not use a branch, tag or unapproved commit.
 Earlier commit references stay recorded as historical evidence and are not rewritten.
 The final core bump is deferred and does not block this migration.
-No rollback under this rule is chosen now.
 Do not edit a sibling repository implicitly.
 The reviewed inputs are listed in `.trellis/portable-files.json`.
 The seven historical sessions are summarized in `.trellis/project-progress.json`.

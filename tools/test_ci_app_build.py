@@ -42,7 +42,7 @@ class ApplicationPackageTests(unittest.TestCase):
         self.assertIn("pkg-config --atleast-version=0.18.4 libsecret-1", step)
 
     def test_approved_core_pin_is_exact_in_workflow_helper_and_spec(self):
-        expected = "476a30acee21dc486ee2849dd8064a7be665e4d5"
+        expected = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
         self.assertEqual(ci.CORE_COMMIT, expected)
         workflow = (ci.ROOT / ".github/workflows/apps.yml").read_text(encoding="utf-8")
         checkout = workflow.split("repository: azurekiln2333/qflistudio-core\n", 1)[1]
