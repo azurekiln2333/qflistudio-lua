@@ -60,9 +60,10 @@ DIR_SPEC = "spec"
 FILE_TASK_JSON = "task.json"
 
 # This exception belongs only to the reviewed legacy implement manifest.
-# Keep the revision aligned with the existing Actions clone/core pin contract.
+# Keep this exact revision aligned with every candidate pin check. Updating it
+# requires an authorized recorded SHA and coordinated acceptance reruns.
 PINNED_CORE_CONTEXT_MANIFEST = ".trellis/tasks/10-09-terminal-polish/implement.jsonl"
-PINNED_CORE_COMMIT = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
+PINNED_CORE_COMMIT = "476a30acee21dc486ee2849dd8064a7be665e4d5"
 PINNED_CORE_CONTEXT_FILES = {
     "../qflistudio-core/lib/editor/terminal_pane.dart": "lib/editor/terminal_pane.dart",
     "../qflistudio-core/lib/services/studio_profile.dart": "lib/services/studio_profile.dart",

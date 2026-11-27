@@ -646,6 +646,26 @@ class ChineseScopeTests(unittest.TestCase):
     def test_deletions_do_not_create_new_line_checks(self):
         self.assertEqual(checks.added_line_numbers("keep\ndeleted\n", "keep\n"), set())
 
+    def test_hard_failures_expose_path_line_rule_without_source_text(self):
+        failure = {"path": "docs/示例.md", "line": 12, "col": 3,
+                   "rule": "semicolon", "severity": "hard",
+                   "message": "分号连接两个动作", "match": "先开票；再发货"}
+        lines = checks.chinese_failure_diagnostics([failure])
+        self.assertEqual(lines, [
+            "Chinese hard violation: docs/示例.md:12:3 rule=semicolon 分号连接两个动作"])
+        self.assertEqual(len(lines), 1)
+        self.assertNotIn(failure["match"], lines[0])
+
+    def test_every_hard_failure_gets_its_own_diagnostic_line(self):
+        failures = [{"path": "b.md", "line": 2, "col": 1, "rule": "long-sentence",
+                     "severity": "hard", "message": "句子过长", "match": "长句"},
+                    {"path": "a.md", "line": 5, "col": 4, "rule": "nominalization",
+                     "severity": "hard", "message": "虚动词结构", "match": "进行分析"}]
+        lines = checks.chinese_failure_diagnostics(failures)
+        self.assertEqual(len(lines), len(failures))
+        self.assertIn("a.md:5:4 rule=nominalization", lines[1])
+        self.assertIn("b.md:2:1 rule=long-sentence", lines[0])
+
 
 if __name__ == "__main__":
     unittest.main()

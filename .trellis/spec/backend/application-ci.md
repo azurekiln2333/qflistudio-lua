@@ -24,7 +24,10 @@ RUNNER_TEMP. Finalize receives the job result, including setup/test failures.
 
 Checkout the app and `qflistudio-core` as sibling directories. Keep the Dart package
 identifier `qfli_studio_core`. Pin core to
-573d1b6eecf1c2b392ad753264a5a09f62f8335e. Do not use unrelated local core changes.
+476a30acee21dc486ee2849dd8064a7be665e4d5, authorized by the November 27
+core-last ruling. Enforce that exact full SHA in checkout, helper and regression
+assertions; do not accept arbitrary revisions. A later final-core pin bump is a
+follow-up, not a blocker on this pin. Do not use unrelated local core changes.
 Use Flutter-OH tag 3.41.9+ohos-1.0.2 at
 62357a93d653bf844f730bb1f4b7cc9e2139d14e, Dart 3.11.5. Verify framework/engine
 identity and retain tool/app lockfiles. Pin the tool's two Git overrides to
@@ -57,12 +60,28 @@ The forced Windows UTF-8 Lua header must include io.h before remove/rename macro
 aliases. Otherwise later MSVC CRT declarations are rewritten to wrapper names
 and fail with C2375 linkage errors. Do not edit vendored Lua for this defect.
 Apple app targets compile Script directly and retain FFI process exports.
+For iOS, pass `FLUTTER_XCODE_OBJROOT` as the absolute project-local
+`build/ios/Intermediates.noindex` path. Do not scan runner-wide DerivedData.
+Read-only source evidence at pinned Flutter commit
+`62357a93d653bf844f730bb1f4b7cc9e2139d14e` establishes the forwarding contract:
+`packages/flutter_tools/lib/src/ios/xcodeproj.dart:347-365` strips the
+`FLUTTER_XCODE_` prefix into `KEY=value` build settings, and
+`packages/flutter_tools/lib/src/ios/mac.dart:524` appends them to the actual
+xcodebuild command before execution. Objects still require both bridge units
+and the requested Mach-O architecture; changing their location is not acceptance.
 For ad-hoc macOS builds, keep code signing required with identity '-'. Disabling
 that requirement makes Flutter skip embedded framework signatures and can fail
 the outer app signature on Intel. Verify the completed bundle with codesign.
 Validate runtime exports, architecture, Flutter engine/app payload and assets
 before publishing a complete package. Android also checks ELF/ZIP alignment.
 Tar desktop/Web directories before uploading to preserve modes and symlinks.
+
+Android retries only an explicit Maven Central GET/HEAD dependency-download
+HTTP 429 failure. Use at most three Flutter build attempts with 30s/90s backoff,
+one retained log per attempt and manifest attempt receipts. Do not retry compiler,
+package, capture or inspection failures. A successful retry still runs every
+ABI/export/alignment/intermediate/package check. No alternate dependency source,
+version change or ignored final failure is permitted.
 
 Stage all outputs outside packages/, then publish them together after success.
 Failed finalization removes this attempt's packages and clears success markers.
@@ -114,9 +133,13 @@ toolchain, relative file names, category, target-header architecture, byte count
 per-file hash and archive hash. Reject every symlink/reparse ancestor of captured
 files, unexpected categories, empty files and incomplete bridge/AOT coverage.
 
-The dependent `verify-downloads` job downloads all 23 producer artifacts on a
-runner. It checks exact matrix/file sets, package names, successful app manifests,
-installer evidence, archive integrity/magic and all hashes. It streams each
+The dependent `verify-downloads` job runs after producer failures unless the
+workflow was cancelled. It downloads all 23 producer artifacts on a runner.
+Verification still runs after a download-step failure so missing/failed payloads
+produce a source-bound failure report and a nonzero result. Success requires all
+23 artifacts; never turn partial matrix coverage into a pass. It checks exact
+matrix/file sets, package names, successful app manifests, installer evidence,
+archive integrity/magic and all hashes. It streams each
 intermediate tar member and independently checks actual bytes, size, category and
 ELF/PE/COFF/Mach-O target identity; duplicate/nonregular members fail. PE32+
 linked AOT images are accepted, but linked images disguised as objects fail.
@@ -125,7 +148,10 @@ signing/read-back
 reports. Downstream installation is `not_run`; do not confuse package byte checks
 with reinstalling each platform installer. `apps-download-verification` retains
 this report outside the `app-*` download glob and allows report overwrite on rerun.
-Same-SHA app, native and quality workflow success is final acceptance.
+Same-SHA app, native and quality workflow success is final acceptance. The CLI
+writes JSON and the step summary on failure as well as success, then re-raises
+the original verification error. Keep the final runner verifier report on GitHub.
+A final-SHA native rerun remains required even if only app/helper/spec files changed.
 
 The Windows checkout can convert LICENSE to CRLF. Checksums must match the actual
 packaged bytes; compare normalized text when confirming license equivalence to

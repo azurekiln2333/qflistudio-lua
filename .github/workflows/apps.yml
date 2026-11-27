@@ -96,7 +96,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: azurekiln2333/qflistudio-core
-          ref: 573d1b6eecf1c2b392ad753264a5a09f62f8335e
+          ref: 476a30acee21dc486ee2849dd8064a7be665e4d5
           path: qflistudio-core
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -187,6 +187,7 @@ jobs:
   verify-downloads:
     name: Verify downloaded applications and intermediates
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -204,6 +205,7 @@ jobs:
           merge-multiple: false
           digest-mismatch: error
       - name: Verify actual package and compiler bytes against the target matrix
+        if: always()
         run: >-
           python -B tools/ci_payloads.py verify-set --workflow apps
           --directory build/downloaded --report build/download-verification/apps.json

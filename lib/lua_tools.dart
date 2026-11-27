@@ -43,20 +43,21 @@ class LuaSyntaxReport {
 /// Splits a runtime diagnostic such as `main.lua:3: unexpected symbol near '='`
 /// into its line number and message.
 ///
-/// Lua truncates long chunk names with a leading `...`, so the prefix is
-/// matched by the file's base name instead of string equality.
+/// The chunk name may carry a path with either separator, and Lua truncates
+/// long chunk names with a leading `...`, so the prefix is matched by the
+/// file's base name instead of full string equality.
 LuaSyntaxReport parseLuaDiagnostic(
   String diagnostic, {
   required String file,
   String? displayFile,
 }) {
   final raw = diagnostic.trim();
-  final name = displayFile ?? p.basename(file);
+  final name = displayFile ?? _diagnosticBaseName(file);
   if (raw.isEmpty) {
     return LuaSyntaxReport(ok: true, message: '', raw: raw, displayFile: name);
   }
   final prefix =
-      _matchDiagnosticPrefix(raw, p.basename(file)) ??
+      _matchDiagnosticPrefix(raw, _diagnosticBaseName(file)) ??
       _matchDiagnosticPrefix(raw, name);
   if (prefix != null) {
     return LuaSyntaxReport(
@@ -71,13 +72,39 @@ LuaSyntaxReport parseLuaDiagnostic(
   return LuaSyntaxReport(ok: false, message: raw, raw: raw, displayFile: name);
 }
 
-/// Returns `(line, message)` when [text] starts with `...<name>:<line>: `.
+/// Base name of a diagnostic path, independent of the host separator.
+///
+/// A Windows chunk name reaches a POSIX host unchanged, so `p.basename` would
+/// return the whole path there. Split on the last separator of either style.
+String _diagnosticBaseName(String path) {
+  final windows = path.lastIndexOf(r'\');
+  final posix = path.lastIndexOf('/');
+  final cut = windows > posix ? windows : posix;
+  return cut < 0 ? path : path.substring(cut + 1);
+}
+
+/// Truncation markers Lua places ahead of a shortened chunk name.
+const _truncationMarkers = ['...', '..'];
+
+/// Returns `(line, message)` when [text] starts with `<name>:<line>: `.
 (int, String)? _matchDiagnosticPrefix(String text, String name) {
-  // The chunk name may be an absolute Windows path, or a name Lua truncated to
-  // "..." plus the tail of the path, so match by the trailing base name.
+  if (name.isEmpty) return null;
+  // The chunk name may be an absolute path, or a name Lua truncated to "..."
+  // plus the tail of the path. A truncated prefix never carries the full path,
+  // so only a separator or a truncation marker may precede the base name.
   final match = RegExp(r'^(.*?):(\d+):\s*([\s\S]*)$').firstMatch(text);
   if (match == null) return null;
-  if (!match.group(1)!.endsWith(name)) return null;
+  final prefix = match.group(1)!;
+  final matches = prefix == name ||
+      prefix.endsWith('/$name') ||
+      prefix.endsWith('\\$name') ||
+      _truncationMarkers.any(
+        (marker) =>
+            prefix == '$marker$name' ||
+            prefix == '$marker/$name' ||
+            prefix == '$marker\\$name',
+      );
+  if (!matches) return null;
   return (int.parse(match.group(2)!), match.group(3)!.trim());
 }
 

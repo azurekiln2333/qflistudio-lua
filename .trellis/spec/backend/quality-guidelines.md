@@ -38,8 +38,15 @@ root. The only approved external inputs belong to
 - `../qflistudio-core/lib/services/studio_profile.dart`
 
 Authorize these exact manifest/path pairs, not a sibling-directory prefix.
-The sibling must match core commit
-`573d1b6eecf1c2b392ad753264a5a09f62f8335e`. Check real path containment so a
+The active core revision is `476a30acee21dc486ee2849dd8064a7be665e4d5`.
+Require one exact coordinator-recorded revision in every candidate check. The
+core-last order allows the coordinator to select and record the last known
+passing revision only if CI fails solely because of the active pin. The
+coordinator must prove the immutable SHA, record its passing run evidence,
+update every static pin together, then rerun the full acceptance set. No
+replacement has been selected; `476a30acee21dc486ee2849dd8064a7be665e4d5`
+remains active. Do not use a floating ref, branch, tag, or runtime, silent or
+implicit fallback. Check real path containment so a
 symlink, junction or traversal cannot substitute another external file.
 Retain the existing per-file and total context limits and binary handling.
 The two approved contents must reach the actual implement-agent context in an

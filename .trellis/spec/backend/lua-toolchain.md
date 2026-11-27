@@ -71,6 +71,23 @@ boundary before decoding, so truncation does not invent replacement characters.
 Observe the worker's exit independently of its native-free acknowledgement.
 Launch/command failures must not leave an unobserved persistent worker.
 
+`parseLuaDiagnostic` accepts a diagnostic prefix only in these forms: the exact
+bare base name, a separator-delimited path ending in the base name, or one
+supported truncation marker (`...` or `..`) placed directly before the base
+name with an optional separator. Derive the base name with a separator-agnostic
+split, because a Windows chunk name reaches a POSIX host unchanged. Any other
+truncated prefix keeps the message verbatim instead of acquiring a line number
+from a different file.
+
+`LuaDebugger.setBreakpoints` compares canonical filesystem identities, not the
+caller's spelling. A Windows host can report one directory as `RUNNER~1` and as
+its long name, so normalize, resolve symbolic links, then require containment in
+the resolved project directory. Reject a NUL path, a line below 1, a path that
+does not resolve, and a path that does not resolve to an existing regular file.
+An in-project directory is not a breakable location even though it resolves and
+stays inside the project. Never accept a breakpoint because a textual prefix
+matched.
+
 The shared product adapter must attempt runtime disposal even when `stop()`
 rejects. Retain the original failure in console/terminal state, await the actual
 `workerExited` event independently of any dispose acknowledgement, then publish
@@ -180,6 +197,8 @@ packaged application or device run.
 | Explicit HarmonyOS x64/both selection | Lua, Script and Flutter libraries match every selected ABI |
 | Temporary storage unavailable | Explicit Lua I/O failure; no global temporary fallback |
 | Debugger stop while paused | Pending line does not run; `<close>` and owned files are cleaned up |
+| Truncated chunk name from another file | Message stays verbatim; no invented line number |
+| Breakpoint alias of one project file | Accepted through canonical identity; outside, absent, or directory path rejected |
 | Initialization fails and cleanup completes | Rethrow the identical initialization error with its original stack |
 | Initialization fails and cleanup rejects before actual exit | Return the stopping session; keep the controller busy and permit explicit Stop retry |
 | Parser/backend unavailable | Nonempty unavailableReason; never an empty successful diagnostic result |

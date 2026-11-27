@@ -17,6 +17,22 @@ import ci_app_build as ci
 
 
 class ApplicationPackageTests(unittest.TestCase):
+    def test_approved_core_pin_is_exact_in_workflow_helper_and_spec(self):
+        expected = "476a30acee21dc486ee2849dd8064a7be665e4d5"
+        self.assertEqual(ci.CORE_COMMIT, expected)
+        workflow = (ci.ROOT / ".github/workflows/apps.yml").read_text(encoding="utf-8")
+        checkout = workflow.split("repository: azurekiln2333/qflistudio-core\n", 1)[1]
+        self.assertEqual(checkout.splitlines()[0].strip(), "ref: " + expected)
+        spec = (ci.ROOT / ".trellis/spec/backend/application-ci.md").read_text(encoding="utf-8")
+        self.assertIn(expected, spec)
+
+    def test_build_rejects_an_arbitrary_core_revision_before_any_command(self):
+        args = argparse.Namespace(platform="ios")
+        with patch.object(ci, "git_head", return_value="b" * 40), patch.object(ci, "run") as run:
+            with self.assertRaisesRegex(RuntimeError, "Core checkout differs from the pinned revision"):
+                ci.build(args, {})
+        run.assert_not_called()
+
     def test_failed_command_annotation_escapes_workflow_data(self):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / "build.log"
@@ -69,6 +85,103 @@ class ApplicationPackageTests(unittest.TestCase):
             with patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}), patch("builtins.print") as printed:
                 ci.annotate_command_failure(log, 1, "Local failure")
             printed.assert_not_called()
+
+    def test_retryable_command_keeps_failure_bytes_without_an_error_annotation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "build.log"
+
+            def failed(*args, **kwargs):
+                kwargs["stdout"].write("HTTP 429 diagnostic\n")
+                return subprocess.CompletedProcess(args[0], 1)
+
+            with patch.object(ci.subprocess, "run", side_effect=failed), \
+                    patch.object(ci, "annotate_command_failure") as annotate:
+                with self.assertRaisesRegex(RuntimeError, "Command failed"):
+                    ci.run(["fixture-compiler"], log, annotate_failure=False)
+            annotate.assert_not_called()
+            self.assertIn("HTTP 429 diagnostic", log.read_text(encoding="utf-8"))
+
+    def test_android_maven_rate_limit_retries_with_backoff_and_distinct_logs(self):
+        for target in ("apk", "appbundle"):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as directory:
+                args = argparse.Namespace(platform="android", output=Path(directory),
+                                          flutter_root=Path(directory) / "sdk")
+                manifest, logs = {}, []
+
+                def command(argv, log, **options):
+                    self.assertEqual(argv, [ci.flutter(args), "build", target, "--release"])
+                    self.assertIs(options["env"], env)
+                    self.assertFalse(options["annotate_failure"])
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    logs.append(log)
+                    if len(logs) < 3:
+                        log.write_text("Could not GET 'https://repo.maven.apache.org/maven2/fixture.pom'. "
+                                       "Received status code 429 from server: Too Many Requests\n",
+                                       encoding="utf-8")
+                        raise RuntimeError("Command failed (1)")
+                    log.write_text("Build succeeded\n", encoding="utf-8")
+                    return "Build succeeded\n"
+
+                env = {"CI": "true"}
+                with patch.object(ci, "run", side_effect=command), \
+                        patch.object(ci.time, "sleep") as sleep, \
+                        patch.object(ci, "annotate_command_failure") as annotate:
+                    self.assertEqual(ci.run_flutter_build(args, [target, "--release"], manifest, env),
+                                     "Build succeeded\n")
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], [30, 90])
+                annotate.assert_not_called()
+                self.assertEqual([log.name for log in logs], [f"build-{target}.log",
+                    f"build-{target}-attempt-2.log", f"build-{target}-attempt-3.log"])
+                attempts = manifest["android_build_attempts"]
+                self.assertEqual([row["status"] for row in attempts], ["failed", "failed", "passed"])
+                self.assertEqual([row["attempt"] for row in attempts], [1, 2, 3])
+                self.assertEqual(attempts[0]["retry_reason"], "maven_central_http_429")
+                self.assertTrue(all(log.is_file() for log in logs))
+
+    def test_android_rate_limit_exhaustion_and_compiler_errors_remain_fatal(self):
+        for output, count in (("Could not GET 'https://repo.maven.apache.org/maven2/fixture.pom'. "
+                               "Received status code 429 from server: Too Many Requests", 3),
+                              ("error: use of undeclared identifier", 1),
+                              ("Could not GET 'https://repo.maven.apache.org/maven2/fixture.pom'. "
+                               "Received status code 429 from server: Too Many Requests\n"
+                               "source.c:12:7: error: use of undeclared identifier", 1),
+                              ("Could not HEAD 'https://repo.maven.apache.org/maven2/fixture.pom'. "
+                               "Received status code 429 from server: Too Many Requests\n"
+                               "Execution failed for task ':app:compileReleaseKotlin'.\n"
+                               "> Compilation error. See log for more details", 1),
+                              ("Could not GET 'https://untrusted.invalid/fixture.pom'. "
+                               "Received status code 429 from server: Too Many Requests", 1),
+                              ("Could not GET 'https://repo.maven.apache.org/maven2/fixture.pom'. "
+                               "Received status code 404 from server: Not Found", 1)):
+            with self.subTest(output=output), tempfile.TemporaryDirectory() as directory:
+                args = argparse.Namespace(platform="android", output=Path(directory),
+                                          flutter_root=Path(directory) / "sdk")
+                manifest = {}
+
+                def command(argv, log, **options):
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text(output, encoding="utf-8")
+                    raise RuntimeError("Command failed (1)")
+
+                with patch.object(ci, "run", side_effect=command) as run, \
+                        patch.object(ci.time, "sleep") as sleep, \
+                        patch.object(ci, "annotate_command_failure") as annotate:
+                    with self.assertRaisesRegex(RuntimeError, "Command failed"):
+                        ci.run_flutter_build(args, ["apk", "--release"], manifest, {})
+                self.assertEqual(run.call_count, count)
+                self.assertEqual(sleep.call_count, count - 1)
+                annotate.assert_called_once()
+                self.assertEqual(manifest["android_build_attempts"][-1]["status"], "failed")
+                self.assertNotIn("retry_reason", manifest["android_build_attempts"][-1])
+
+    def test_non_android_build_errors_are_not_retried(self):
+        args = argparse.Namespace(platform="ios", output=Path("artifact"), flutter_root=Path("sdk"))
+        with patch.object(ci, "run", side_effect=RuntimeError("Xcode compiler error")) as run, \
+                patch.object(ci.time, "sleep") as sleep:
+            with self.assertRaisesRegex(RuntimeError, "Xcode compiler error"):
+                ci.run_flutter_build(args, ["ios", "--no-codesign"], {}, {})
+        run.assert_called_once()
+        sleep.assert_not_called()
 
     def test_init_refusal_preserves_an_existing_successful_run(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -265,6 +378,25 @@ class ApplicationPackageTests(unittest.TestCase):
             self.assertEqual(env["FLUTTER_XCODE_CODE_SIGNING_REQUIRED"], "YES")
             self.assertEqual(env["FLUTTER_XCODE_CODE_SIGN_IDENTITY"], "-")
             self.assertEqual(env["FLUTTER_XCODE_CODE_SIGN_STYLE"], "Manual")
+
+    def test_ios_forwards_project_local_objroot_to_the_actual_flutter_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            args = argparse.Namespace(platform="ios", arch="arm64", output=root / "artifact",
+                                      flutter_root=root / "sdk")
+            manifest = {}
+            with patch.object(ci, "ROOT", root), patch.object(ci, "collect"), \
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]), \
+                    patch.object(ci, "core_source_binding", return_value=(root, {})), \
+                    patch.object(ci.payloads, "capture_app", return_value={}), \
+                    patch.object(ci, "run", return_value="") as run:
+                ci.build(args, manifest)
+            build_call = next(call for call in run.call_args_list if "build" in call.args[0])
+            self.assertEqual(build_call.args[0], [ci.flutter(args), "build", "ios", "--release",
+                                                "--target", "lib/main.dart", "--no-pub", "--no-codesign"])
+            self.assertEqual(build_call.kwargs["env"]["FLUTTER_XCODE_OBJROOT"],
+                             str(root / "build/ios/Intermediates.noindex"))
+            self.assertEqual(manifest["status"], "passed")
 
     def test_failed_intermediate_capture_never_reaches_package_publication(self):
         with tempfile.TemporaryDirectory() as directory:

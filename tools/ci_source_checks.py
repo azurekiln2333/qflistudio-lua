@@ -23,7 +23,7 @@ import traceback
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "build/quality/reports"
 BASELINE = "2edc9b0417775374af2b60d3f22bc34c08bc5c47"
-CORE_COMMIT = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
+CORE_COMMIT = "476a30acee21dc486ee2849dd8064a7be665e4d5"
 MIGRATION = ".trellis/tasks/11-26-github-cloud-migration/"
 GROUPS = {"baselineTasks", "bootstrapTasks", "installerTasks", "migrationTasks",
           "runtime", "specs", "skills", "platform"}
@@ -422,6 +422,17 @@ def added_line_numbers(before, after):
     return added
 
 
+def chinese_failure_diagnostics(failures):
+    """Render hard findings for the runner log: path, position, rule, message.
+
+    Source text and the matched excerpt stay in the artifact so a public log
+    line never republishes code. The lint rules themselves are untouched.
+    """
+    return [f"Chinese hard violation: {finding['path']}:{finding['line']}"
+            f":{finding['col']} rule={finding['rule']} {finding['message']}"
+            for finding in failures]
+
+
 def chinese_checks():
     run([sys.executable, "-B", "scripts/ste-lint-zh.py", "--selftest"], "chinese-selftest.log")
     linter = load_module(ROOT / "scripts/ste-lint-zh.py", "quality_chinese_linter")
@@ -456,7 +467,19 @@ def chinese_checks():
         "baseline_commit": BASELINE, "files": records, "failures": failures,
     })
     if failures:
-        raise RuntimeError(f"Chinese lint found {len(failures)} new hard violations; see chinese-lint.json")
+        # The artifact is not downloadable on a developer machine, so the runner
+        # log itself must name every hard violation. The lint policy is unchanged.
+        lines = chinese_failure_diagnostics(failures)
+        for line in lines:
+            print(line, flush=True)
+        summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary:
+            with open(summary, "a", encoding="utf-8") as stream:
+                stream.write("### New hard Chinese violations\n\n"
+                             + "".join(f"- `{line}`\n" for line in lines))
+        raise RuntimeError("Chinese lint found "
+                           f"{len(failures)} new hard violations; see chinese-lint.json"
+                           + "\n" + "\n".join(lines))
 
 
 def prepare():

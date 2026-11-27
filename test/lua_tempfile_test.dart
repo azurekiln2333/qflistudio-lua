@@ -49,9 +49,14 @@ end
     expect(paths.toSet(), hasLength(256));
     for (final path in paths) {
       expect(p.isAbsolute(path), isTrue);
+      // A Windows host can report the same directory as a short (RUNNER~1) and
+      // a long path, so compare canonical filesystem identities rather than
+      // the textual form the runtime happened to emit.
+      final identity = File(path).resolveSymbolicLinksSync();
       expect(
-        p.equals(p.dirname(path), project.resolveSymbolicLinksSync()),
+        p.equals(p.dirname(identity), project.resolveSymbolicLinksSync()),
         isTrue,
+        reason: 'temporary file is outside the Unicode project: $path',
       );
       expect(File(path).readAsStringSync(), 'owned');
     }

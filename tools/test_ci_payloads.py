@@ -147,6 +147,40 @@ class PayloadTests(unittest.TestCase):
             self.assertEqual(result["files"], 1)
             self.assertTrue(source.is_file())
 
+    def test_ios_capture_uses_project_local_xcode_objects_and_keeps_bridge_checks(self):
+        for condition in ("complete", "missing-script", "wrong-architecture"):
+            with self.subTest(condition=condition), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                manifest = {"source_commit": SOURCE, "github_run_id": RUN,
+                            "flutter": {"commit": "pinned fixture"}}
+                for runtime in ("lua", "script"):
+                    if condition == "missing-script" and runtime == "script":
+                        continue
+                    data = bytearray(64)
+                    data[:4] = b"\xcf\xfa\xed\xfe"
+                    cpu = 0x1000007 if condition == "wrong-architecture" else 0x100000C
+                    struct.pack_into("<III", data, 4, cpu, 0, 1)
+                    put(root, "build/ios/Intermediates.noindex/Runner.build/Release-iphoneos/"
+                        f"Runner.build/Objects-normal/arm64/qfli_{runtime}.o", data)
+                # Plugin objects and host DerivedData are not eligible replacements.
+                put(root, "build/ios/Intermediates.noindex/Pods.build/plugin.o", elf())
+                linked = bytearray(64)
+                linked[:4] = b"\xcf\xfa\xed\xfe"
+                struct.pack_into("<III", linked, 4, 0x100000C, 0, 6)
+                put(root, "build/ios/iphoneos/Runner.app/Frameworks/App.framework/App", linked)
+                if condition != "complete":
+                    expected = "Missing Lua/Script" if condition == "missing-script" else "Wrong target architecture"
+                    with self.assertRaisesRegex(RuntimeError, expected):
+                        ci.capture_app(root, "ios", "arm64", manifest)
+                    continue
+                outputs = ci.capture_app(root, "ios", "arm64", manifest)
+                self.assertEqual(set(outputs), {"native", "flutter"})
+                for kind, count in (("native", 2), ("flutter", 1)):
+                    report = ci.verify_payload(root / outputs[kind], kind=kind, platform="ios",
+                                               arch="arm64", source=SOURCE, run_id=RUN)
+                    self.assertEqual(report["files"], count)
+                    self.assertEqual(report["architecture_coverage"], ["arm64"])
+
     def test_path_traversal_and_duplicate_receipts_are_rejected(self):
         for value in ("../private", "/etc/passwd", "C:/private", "a\\b", "a//b", ""):
             with self.subTest(value=value), self.assertRaisesRegex(RuntimeError, "Unsafe"):
@@ -442,6 +476,53 @@ class PayloadTests(unittest.TestCase):
                 # Rerunning this job can see a report from its previous attempt.
                 self.assertFalse(fnmatch.fnmatchcase(evidence[0], pattern.group(1)))
                 self.assertIn("          overwrite: true\n", job)
+
+    def test_app_verifier_runs_after_producer_failure_and_keeps_its_report(self):
+        workflow = (ci.ROOT / ".github/workflows/apps.yml").read_text(encoding="utf-8")
+        job = workflow.split("  verify-downloads:\n", 1)[1]
+        self.assertIn("    needs: build\n    if: ${{ !cancelled() }}\n", job)
+        verify = job.split("      - name: Verify actual package and compiler bytes against the target matrix\n", 1)[1]
+        self.assertTrue(verify.startswith("        if: always()\n"))
+        self.assertIn("      - name: Retain downstream acceptance evidence\n        if: always()\n", job)
+
+    def test_cli_verification_failure_retains_source_bound_evidence_and_raises(self):
+        for workflow in ("apps", "native"):
+            with self.subTest(workflow=workflow), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                downloaded, report, summary = root / "downloaded", root / "report.json", root / "summary.md"
+                downloaded.mkdir()
+                environment = {"GITHUB_ACTIONS": "true", "GITHUB_SHA": SOURCE,
+                               "GITHUB_RUN_ID": RUN, "GITHUB_STEP_SUMMARY": str(summary)}
+                with patch.dict("os.environ", environment, clear=True), patch("sys.argv", [
+                        "ci_payloads.py", "verify-set", "--workflow", workflow,
+                        "--directory", str(downloaded), "--report", str(report)]):
+                    with self.assertRaises(FileNotFoundError):
+                        ci.main()
+                evidence = json.loads(report.read_text(encoding="utf-8"))
+                self.assertEqual(evidence["source_commit"], SOURCE)
+                self.assertEqual(evidence["github_run_id"], RUN)
+                self.assertEqual(evidence["workflow"], workflow)
+                self.assertEqual(evidence["verification"], "failed")
+                self.assertEqual(evidence["error_type"], "FileNotFoundError")
+                text = summary.read_text(encoding="utf-8")
+                self.assertIn("Verification: `failed`.", text)
+                self.assertNotIn("Verified ", text)
+
+    def test_cli_success_preserves_payload_report_and_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report, summary = root / "report.json", root / "summary.md"
+            expected = {"schema": ci.SCHEMA, "workflow": "native", "source_commit": SOURCE,
+                        "github_run_id": RUN, "verification": "passed", "artifacts": [{"files": 39}]}
+            environment = {"GITHUB_ACTIONS": "true", "GITHUB_SHA": SOURCE,
+                           "GITHUB_RUN_ID": RUN, "GITHUB_STEP_SUMMARY": str(summary)}
+            with patch.dict("os.environ", environment, clear=True), patch("sys.argv", [
+                    "ci_payloads.py", "verify-set", "--workflow", "native", "--directory", str(root),
+                    "--report", str(report)]), patch.object(ci, "verify_set", return_value=expected) as verify:
+                ci.main()
+            verify.assert_called_once_with(root, "native", SOURCE, RUN)
+            self.assertEqual(json.loads(report.read_text(encoding="utf-8")), expected)
+            self.assertIn("Verified 1 downloaded artifact payloads.", summary.read_text(encoding="utf-8"))
 
     def test_cli_refuses_non_actions_execution(self):
         with patch.dict("os.environ", {}, clear=True), patch("sys.argv", [

@@ -218,17 +218,46 @@ class LuaDebugger {
     }
     final values = <LuaBreakpoint>[];
     for (final breakpoint in breakpoints) {
-      final path = p.normalize(p.absolute(breakpoint.file));
-      if (!p.isWithin(projectDirectory, path) ||
-          path.contains('\u0000') ||
-          breakpoint.line < 1) {
+      if (breakpoint.file.contains('\u0000') || breakpoint.line < 1) {
         throw ArgumentError(
           'Breakpoints require project source paths and positive lines',
         );
       }
-      values.add(LuaBreakpoint(path, breakpoint.line));
+      // Compare canonical filesystem identities: a Windows host can report the
+      // same directory as a short (RUNNER~1) and a long path, so a textual
+      // containment test rejects a real project file. Containment is still
+      // enforced against the resolved project directory.
+      final path = p.normalize(p.absolute(breakpoint.file));
+      final identity = await _canonicalProjectPath(path);
+      if (identity == null || !p.isWithin(projectDirectory, identity)) {
+        throw ArgumentError(
+          'Breakpoints require project source paths and positive lines',
+        );
+      }
+      values.add(LuaBreakpoint(identity, breakpoint.line));
     }
     await _exchange('breakpoints', values);
+  }
+
+  /// Resolves [path] to its canonical filesystem identity when it is an
+  /// existing regular file.
+  ///
+  /// Returns null for a missing path and for a path that resolves to a
+  /// directory or another non-regular entry, so such a breakpoint is rejected
+  /// instead of being stored as a project source file.
+  static Future<String?> _canonicalProjectPath(String path) async {
+    try {
+      final identity = p.normalize(await File(path).resolveSymbolicLinks());
+      // Containment alone is not enough: an in-project directory resolves the
+      // same way a source file does, yet it is not a breakable location.
+      if (await FileSystemEntity.type(identity, followLinks: true) !=
+          FileSystemEntityType.file) {
+        return null;
+      }
+      return identity;
+    } on FileSystemException {
+      return null;
+    }
   }
 
   void pause() {

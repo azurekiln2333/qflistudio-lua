@@ -49,6 +49,41 @@ void main() {
       expect(report.message, 'unexpected symbol');
     });
 
+    test('accepts a chunk name truncated directly down to the file name', () {
+      for (final diagnostic in [
+        '...main.lua:7: unexpected symbol',
+        '.../main.lua:7: unexpected symbol',
+        r'...\main.lua:7: unexpected symbol',
+        'main.lua:7: unexpected symbol',
+        '/tmp/project/main.lua:7: unexpected symbol',
+        r'C:\project\main.lua:7: unexpected symbol',
+      ]) {
+        final report = parseLuaDiagnostic(
+          diagnostic,
+          file: r'C:\very\long\project\main.lua',
+        );
+        expect(report.ok, isFalse, reason: diagnostic);
+        expect(report.line, 7, reason: diagnostic);
+        expect(report.message, 'unexpected symbol', reason: diagnostic);
+      }
+    });
+
+    test('a truncated prefix never matches another file name', () {
+      for (final diagnostic in [
+        '...other.lua:7: unexpected symbol',
+        '...main.lua.bak:7: unexpected symbol',
+        '...xmain.lua:7: unexpected symbol',
+        '.../xmain.lua:7: unexpected symbol',
+      ]) {
+        final report = parseLuaDiagnostic(
+          diagnostic,
+          file: r'C:\very\long\project\main.lua',
+        );
+        expect(report.line, isNull, reason: diagnostic);
+        expect(report.message, diagnostic.trimEnd(), reason: diagnostic);
+      }
+    });
+
     test('keeps a message without a positional prefix verbatim', () {
       final report = parseLuaDiagnostic(
         'cannot open main.lua',

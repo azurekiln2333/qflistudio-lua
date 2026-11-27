@@ -45,7 +45,17 @@ Initial coordinated writer: SQL coordinator, Herdr w62:p1, 2026-11-26.
 ## Lua repository additions
 
 Use the sibling checkout path `../qflistudio-core` for operational files and manifests.
-Keep the Dart package identifier `qfli_studio_core` and the pinned core revision unchanged.
+Keep the Dart package identifier `qfli_studio_core`.
+Keep the exact core candidate commit immutable in every tracked pin, hook, helper and workflow.
+The active candidate is `476a30acee21dc486ee2849dd8064a7be665e4d5`.
+A later explicit user-authorized candidate may replace it consistently across every pin.
+If CI fails only because of this candidate, the core-last ruling lets the coordinator choose a proven last-passing immutable SHA.
+That coordinator records the chosen SHA, updates every active pin together and reruns full acceptance.
+Do not use a runtime, silent, per-job or floating fallback.
+Do not use a branch, tag or unapproved commit.
+Earlier commit references stay recorded as historical evidence and are not rewritten.
+The final core bump is deferred and does not block this migration.
+No rollback under this rule is chosen now.
 Do not edit a sibling repository implicitly.
 The reviewed inputs are listed in `.trellis/portable-files.json`.
 The seven historical sessions are summarized in `.trellis/project-progress.json`.

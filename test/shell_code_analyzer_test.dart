@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -113,11 +114,50 @@ void main() {
   );
 
   test('unterminated control flow without final newline maps EOF', () async {
-    const source = 'if true; then\n  printf "hi"';
+    final before = activeFile.readAsBytesSync();
+    for (final source in [
+      'if true; then\n  printf "hi"',
+      'if true; then\n  printf "hi"\n',
+      '# 中文😀\r\nif true; then\n  printf "hi"',
+      '# 中文😀\r\nif true; then\n  printf "hi"\r\n',
+    ]) {
+      // Retain the actual host parser's EOF spelling and line in Actions logs.
+      // This probe is syntax-only, just like the analyzer, and writes no file.
+      final parsed = await Process.start(
+        shell,
+        ['-n', '-s'],
+        environment: const {
+          'LC_ALL': 'C',
+          'LANG': 'C',
+          'ENV': '',
+          'BASH_ENV': '',
+        },
+      );
+      final output = parsed.stdout.transform(utf8.decoder).join();
+      final errors = parsed.stderr.transform(utf8.decoder).join();
+      parsed.stdin.write(source);
+      await parsed.stdin.close();
+      expect(await parsed.exitCode, isNot(0));
+      expect(await output, isEmpty);
+      final stderr = await errors;
+      print('Shell EOF ${jsonEncode(source)}: ${jsonEncode(stderr)}');
+      expect(stderr.toLowerCase(), contains('end of file'));
+      final value = diagnostic(await analyzer.analyze(request(source)));
+      expect(value.message.toLowerCase(), contains('end of file'));
+      expect(value.startOffset, source.length, reason: stderr);
+      expect(value.endOffset, source.length, reason: stderr);
+    }
+    expect(activeFile.readAsBytesSync(), before);
+    expect(project.listSync(), hasLength(1));
+  });
+
+  test('a non-EOF error on the unterminated last line keeps its range', () async {
+    const source = '# 中文😀\r\n  ) # 错误';
     final value = diagnostic(await analyzer.analyze(request(source)));
-    expect(value.message.toLowerCase(), contains('end of file'));
-    expect(value.startOffset, source.length);
+    expect(value.message.toLowerCase(), contains('syntax'));
+    expect(value.startOffset, source.indexOf('  )'));
     expect(value.endOffset, source.length);
+    expect(source.substring(value.startOffset, value.endOffset), '  ) # 错误');
   });
 
   test(

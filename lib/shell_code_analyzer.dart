@@ -180,15 +180,18 @@ class ShellCodeAnalyzer implements CodeAnalyzer {
       line++;
       start = offset + 1;
     }
-    if (line == requested) return (start, source.length);
-    // Some shells synthesize a final newline and report EOF on the next line.
-    if (requested == line + 1 &&
+    // dash can report EOF on the unterminated final line, while bash can
+    // synthesize a final newline and report the next line. Both mean the exact
+    // snapshot end, not the start of the last command. Earlier lines retain
+    // their ordinary whole-line ranges.
+    if ((requested == line || requested == line + 1) &&
         RegExp(
           r'end of file|end-of-file|\bEOF\b',
           caseSensitive: false,
         ).hasMatch(message)) {
       return (source.length, source.length);
     }
+    if (line == requested) return (start, source.length);
     return null;
   }
 }

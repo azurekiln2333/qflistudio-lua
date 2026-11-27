@@ -177,9 +177,14 @@ console.log(identity(item).n+1);
       result = await run('import "./value.TS";', name: 'main.ts');
       expect(result.status, 3, reason: result.error);
       expect(result.error, contains('Expression expected'));
+      // The compiler may report the same file through a short (RUNNER~1) or a
+      // long Windows path, so compare canonical filesystem identities while
+      // still requiring the diagnostic to name the real dependency file.
+      final reported = result.diagnostics.single.filePath;
+      expect(p.isAbsolute(reported), isTrue);
       expect(
-        result.diagnostics.single.filePath,
-        module.path.replaceAll(r'\', '/'),
+        File(reported).resolveSymbolicLinksSync(),
+        File(module.path).resolveSymbolicLinksSync(),
       );
       expect(result.diagnostics.single.startOffset, source.indexOf(';'));
     },

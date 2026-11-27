@@ -550,16 +550,28 @@ def main():
                         toolchain={"cmake": cmake, "verification": identity["verification"],
                                    "configure_log_sha256": sha256(reports / "configure.log")})
     else:
-        report = verify_set(args.directory, args.workflow, os.environ["GITHUB_SHA"],
-                            os.environ["GITHUB_RUN_ID"])
-        write_json(args.report, report)
-        print(json.dumps(report, indent=2))
-        if os.environ.get("GITHUB_STEP_SUMMARY"):
-            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
-                stream.write(f"## Download verification: {args.workflow}\n\n"
-                             f"Source: `{report['source_commit']}`; run `{report['github_run_id']}`.\n\n"
-                             f"Verified {len(report['artifacts'])} downloaded artifact payloads.\n\n"
-                             "```json\n" + json.dumps(report, indent=2) + "\n```\n")
+        report = {"schema": SCHEMA, "workflow": args.workflow,
+                  "source_commit": os.environ["GITHUB_SHA"],
+                  "github_run_id": os.environ["GITHUB_RUN_ID"], "verification": "failed"}
+        try:
+            report = verify_set(args.directory, args.workflow, report["source_commit"],
+                                report["github_run_id"])
+        except Exception as error:
+            # Missing/failed producer payloads must fail the job and leave a
+            # source-bound report for the workflow's always-upload evidence step.
+            report.update(error=str(error), error_type=type(error).__name__)
+            raise
+        finally:
+            write_json(args.report, report)
+            print(json.dumps(report, indent=2))
+            if os.environ.get("GITHUB_STEP_SUMMARY"):
+                with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+                    stream.write(f"## Download verification: {args.workflow}\n\n"
+                                 f"Source: `{report['source_commit']}`; run `{report['github_run_id']}`.\n\n"
+                                 f"Verification: `{report['verification']}`.\n\n")
+                    if report["verification"] == "passed":
+                        stream.write(f"Verified {len(report['artifacts'])} downloaded artifact payloads.\n\n")
+                    stream.write("```json\n" + json.dumps(report, indent=2) + "\n```\n")
 
 
 if __name__ == "__main__":

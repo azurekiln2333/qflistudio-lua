@@ -193,7 +193,8 @@ bridge 缺失必须直接失败。
 共享核心目录统一为 `../qflistudio-core`。
 Dart 包名仍为 `qfli_studio_core`。
 共享核心提交保持不变。
-固定值为 `573d1b6eecf1c2b392ad753264a5a09f62f8335e`。
+固定值为 `476a30acee21dc486ee2849dd8064a7be665e4d5`。
+历史值 `573d1b6eecf1c2b392ad753264a5a09f62f8335e` 只作历史记录。
 Flutter-OH 版本为 `3.41.9+ohos-1.0.2`。
 Flutter 提交为 `62357a93d653bf844f730bb1f4b7cc9e2139d14e`。
 Dart 版本为 `3.11.5`。

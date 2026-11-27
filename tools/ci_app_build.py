@@ -23,7 +23,7 @@ from inspect_lua_hap import CORE_ASSETS, REQUIRED_EXPORTS, core_source_binding, 
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE_COMMIT = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
+CORE_COMMIT = "476a30acee21dc486ee2849dd8064a7be665e4d5"
 FLUTTER_REPOSITORY = "https://gitcode.com/CPF-Flutter/flutter_flutter.git"
 FLUTTER_TAG = "3.41.9+ohos-1.0.2"
 FLUTTER_COMMIT = "62357a93d653bf844f730bb1f4b7cc9e2139d14e"
@@ -85,7 +85,7 @@ def annotate_command_failure(log, returncode, output):
     print("::error::" + message, flush=True)
 
 
-def run(command, log, *, cwd=ROOT, env=None, timeout=3600):
+def run(command, log, *, cwd=ROOT, env=None, timeout=3600, annotate_failure=True):
     """Keep the complete output and propagate a real command failure."""
     command = [str(part) for part in command]
     print("+ " + " ".join(command), flush=True)
@@ -101,10 +101,50 @@ def run(command, log, *, cwd=ROOT, env=None, timeout=3600):
             output = log.read_text(encoding="utf-8", errors="replace")
             print(output[-12000:], flush=True)
     if result.returncode:
-        annotate_command_failure(log, result.returncode, output)
+        if annotate_failure:
+            annotate_command_failure(log, result.returncode, output)
         raise RuntimeError(f"Command failed ({result.returncode}); see {log.name}")
     # Exclude our command heading, for commands that print machine-readable JSON.
     return output.split("\n\n", 1)[1]
+
+
+def run_flutter_build(args, command, manifest, env):
+    """Retry only the observed Maven Central rate limit, never package inspection."""
+    reports = args.output / "reports"
+    argv = [flutter(args), "build", *command]
+    log = reports / f"build-{command[0]}.log"
+    if args.platform != "android":
+        return run(argv, log, env=env)
+    delays = (30, 90)
+    attempts = manifest.setdefault("android_build_attempts", [])
+    for attempt in range(1, len(delays) + 2):
+        if attempt > 1:
+            log = reports / f"build-{command[0]}-attempt-{attempt}.log"
+        evidence = {"target": command[0], "attempt": attempt, "log": "reports/" + log.name}
+        attempts.append(evidence)
+        try:
+            result = run(argv, log, env=env, annotate_failure=False)
+        except RuntimeError:
+            evidence["status"] = "failed"
+            output = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+            limited = re.search(
+                r"Could not (?:GET|HEAD) 'https://repo\.maven\.apache\.org/maven2/[^'\r\n]+'\. "
+                r"Received status code 429\b", output)
+            compiler_failure = re.search(
+                r"(?im)(?:^|[ \t])(?:fatal )?error:[ \t]|Compilation error\. "
+                r"|Execution failed for task ['\"]:[^'\"\r\n]*(?:compile|link)[^'\"\r\n]*['\"]",
+                output)
+            if not limited or compiler_failure or attempt > len(delays):
+                annotate_command_failure(log, 1, output)
+                raise
+            delay = delays[attempt - 1]
+            evidence.update(retry_reason="maven_central_http_429", retry_delay_seconds=delay)
+            print(f"Maven Central returned HTTP 429; retrying {command[0]} in {delay}s "
+                  f"(attempt {attempt + 1}/{len(delays) + 1}).", flush=True)
+            time.sleep(delay)
+        else:
+            evidence["status"] = "passed"
+            return result
 
 
 def git_head(directory):
@@ -614,6 +654,10 @@ def build(args, manifest):
         unsigned_ohos_profile()
     reports = args.output / "reports"
     build_env = environment()
+    if args.platform == "ios":
+        # Xcode otherwise keeps Runner objects in host DerivedData, outside the
+        # project-only payload roots. Forward an exact OBJROOT through Flutter.
+        build_env["FLUTTER_XCODE_OBJROOT"] = str(ROOT / "build/ios/Intermediates.noindex")
     if args.platform == "macos":
         build_env.update({"FLUTTER_XCODE_ARCHS": args.arch, "FLUTTER_XCODE_ONLY_ACTIVE_ARCH": "YES",
                           "FLUTTER_XCODE_CODE_SIGN_IDENTITY": "-", "FLUTTER_XCODE_CODE_SIGN_STYLE": "Manual",
@@ -638,7 +682,7 @@ def build(args, manifest):
                 "ios": [["ios", *common, "--no-codesign"]],
                 "ohos": [["hap", *common, "--no-codesign", "--target-platform", "ohos-arm64"]]}
     for command in commands.get(args.platform, [[args.platform, *common]]):
-        run([flutter(args), "build", *command], reports / f"build-{command[0]}.log", env=build_env)
+        run_flutter_build(args, command, manifest, build_env)
         if args.platform == "android" and command[0] == "apk":
             # Preserve all APK ABI objects before Gradle starts the AAB variant.
             manifest["intermediate_payloads"] = {"native": payloads.capture_app_native(

@@ -20,7 +20,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "2edc9b0417775374af2b60d3f22bc34c08bc5c47"
-CORE_COMMIT = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
+CORE_COMMIT = "476a30acee21dc486ee2849dd8064a7be665e4d5"
 EXTERNAL_CONTEXT = {
     "../qflistudio-core/lib/editor/terminal_pane.dart",
     "../qflistudio-core/lib/services/studio_profile.dart",
@@ -121,6 +121,8 @@ def check_runtime(groups: dict[str, list[str]], tracked: set[str]) -> None:
     for module in sorted(modules):
         importlib.import_module(module)
     loaded_hooks = {p: runpy.run_path(str(ROOT / p), run_name="portable_source_review") for p in HOOKS}
+    require(loaded_hooks[HOOKS[2]]["PINNED_CORE_COMMIT"] == CORE_COMMIT,
+            "subagent hook core pin drift")
     legacy = ROOT / ".trellis/tasks/10-09-terminal-polish/implement.jsonl"
     require(loaded_hooks[HOOKS[0]]["_has_curated_jsonl_entry"](legacy),
             "SessionStart must recognize legacy path entries")
@@ -211,7 +213,18 @@ def check_core_layout() -> None:
                  "test/content_import_workflow_test.dart", "test/lua_catalog_audit_test.dart",
                  "test/script_acceptance_test.dart"):
         require("../qfli_studio_core" not in text(path), f"stale executable path: {path}")
-    require(CORE_COMMIT in text("tools/ci_app_build.py"), "CI core pin changed")
+    require(f'CORE_COMMIT = "{CORE_COMMIT}"' in text("tools/ci_app_build.py"),
+            "application helper core pin drift")
+    require(f'CORE_COMMIT = "{CORE_COMMIT}"' in text("tools/ci_source_checks.py"),
+            "quality helper core pin drift")
+    for workflow, expected_count in ((".github/workflows/apps.yml", 1),
+                                     (".github/workflows/quality.yml", 2)):
+        refs = re.findall(
+            r"repository:\s*azurekiln2333/qflistudio-core\s+ref:\s*([^\s#]+)",
+            text(workflow),
+        )
+        require(refs == [CORE_COMMIT] * expected_count,
+                f"workflow core checkout pin drift: {workflow}")
 
 
 def check_progress() -> None:

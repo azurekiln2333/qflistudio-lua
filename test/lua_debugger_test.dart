@@ -290,6 +290,30 @@ retained = setmetatable({}, {__gc = function() os.exit(9) end})
       ]),
       throwsArgumentError,
     );
+    // Canonical identity must not invent a project path for an absent file.
+    await expectLater(
+      normal.setBreakpoints([
+        LuaBreakpoint(p.join(project.path, 'absent.lua'), 1),
+      ]),
+      throwsArgumentError,
+    );
+    // An in-project directory resolves and stays inside the project, but it is
+    // not a project source file, so it must still be rejected.
+    final nested = Directory(p.join(project.path, 'nested'))..createSync();
+    await expectLater(
+      normal.setBreakpoints([LuaBreakpoint(nested.path, 1)]),
+      throwsArgumentError,
+    );
+    await expectLater(
+      normal.setBreakpoints([LuaBreakpoint(p.join(nested.path, '..'), 1)]),
+      throwsArgumentError,
+    );
+    await expectLater(
+      normal.setBreakpoints([
+        LuaBreakpoint(p.join(project.path, 'main.lua'), 0),
+      ]),
+      throwsArgumentError,
+    );
   });
 
   test(

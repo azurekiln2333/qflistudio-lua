@@ -69,6 +69,10 @@ Stdlib helper tests check both workflows' report names against their producer
 download globs and require report replacement on rerun.
 Artifacts expire after 14 days. Final acceptance requires native, app and quality
 workflows passing on the same final SHA, including both download verifiers.
+The shared verifier CLI retains source/run-bound failure JSON and a step summary,
+then raises the original error; report retention must not convert a failure to a pass.
+Rerun native on the final application revision even when native sources are unchanged.
+Keep the final runner report artifact and its digest/expiry as acceptance evidence.
 
 ## 7. Tests Required
 All builds, tests, lint, dependency installation, payload downloads and packaging

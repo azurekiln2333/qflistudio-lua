@@ -77,6 +77,14 @@ predictable locale and startup-script environment cleared. Drain both streams,
 bound output and wall time, and await process termination. Do not create a source
 file or invoke PowerShell for `.sh`. OHOS runtime discovery checks system sh;
 its target availability must be demonstrated by an actual target run.
+Explicit EOF diagnostics on the final logical line, or one synthetic next line,
+map to the zero-width UTF-16 range `(source.length, source.length)`. Check EOF
+before the ordinary unterminated-final-line range. Earlier-line and non-EOF
+errors keep whole-line ranges; unrelated out-of-range locations stay unavailable.
+Keep exact stdin text and `-n -s`; do not execute source to obtain diagnostics.
+Run regressions only in Actions for LF/no-final-newline, preceding Unicode/CRLF,
+ordinary final-line syntax errors and unchanged disk bytes. Retain actual host
+parser stderr in the Actions test log; source reasoning is not a cloud pass.
 
 Shell execution is noninteractive: open the project's regular `input.txt` before
 launch, feed its exact bytes in bounded chunks, and close stdin at EOF. Missing
