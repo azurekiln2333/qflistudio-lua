@@ -92,28 +92,30 @@ class _LuaDebuggerPageState extends State<LuaDebuggerPage> {
     }
     try {
       final root = _root;
-      if (root == null || !p.isAbsolute(file) || !p.isWithin(root, file)) {
+      if (root == null || !p.isAbsolute(file)) {
         return;
       }
-      final cached = _sourceCache[file];
+      final identity = await _canonicalSourceIdentity(root, file);
+      if (!mounted || generation != _sourceGeneration || identity == null) {
+        return;
+      }
+      final cached = _sourceCache[identity];
       if (cached != null) {
-        if (mounted) {
-          setState(() {
-            _sourceFile = file;
-            _source = cached;
-          });
-        }
+        setState(() {
+          _sourceFile = identity;
+          _source = cached;
+        });
         return;
       }
-      final source = File(file);
+      final source = File(identity);
       if (await source.length() > 512 * 1024) {
         throw const FileSystemException('源码预览限 512 KiB');
       }
       final lines = (await source.readAsLines()).take(2000).toList();
       if (!mounted || generation != _sourceGeneration) return;
-      if (_session != null) _sourceCache[file] = List.unmodifiable(lines);
+      if (_session != null) _sourceCache[identity] = List.unmodifiable(lines);
       setState(() {
-        _sourceFile = file;
+        _sourceFile = identity;
         _source = lines;
       });
     } catch (error) {
@@ -123,6 +125,21 @@ class _LuaDebuggerPageState extends State<LuaDebuggerPage> {
         });
       }
     }
+  }
+
+  /// Resolves a source path to the host's canonical filesystem identity.
+  ///
+  /// Windows runners can spell the same directory with a short `RUNNER~1`
+  /// path or the long `runneradmin` path. Resolve the project root and file
+  /// before applying containment so frame paths and caller paths share keys.
+  /// Missing or unresolvable files propagate their filesystem error. Never
+  /// substitute a lexical path when containment cannot be established.
+  Future<String?> _canonicalSourceIdentity(String root, String file) async {
+    final canonicalRoot = p.normalize(
+      await Directory(root).resolveSymbolicLinks(),
+    );
+    final canonicalFile = p.normalize(await File(file).resolveSymbolicLinks());
+    return p.isWithin(canonicalRoot, canonicalFile) ? canonicalFile : null;
   }
 
   List<LuaBreakpoint> get _allBreakpoints => [
@@ -147,8 +164,8 @@ class _LuaDebuggerPageState extends State<LuaDebuggerPage> {
       _sourceCache.clear();
       await _readSource(entry);
       if (!mounted || generation != _selectionGeneration) return;
-      if (_sourceFile != null && p.equals(_sourceFile!, entry)) {
-        _sourceCache[entry] = List.unmodifiable(_source);
+      if (_sourceFile != null) {
+        _sourceCache[_sourceFile!] = List.unmodifiable(_source);
       }
       final session = await LuaDebugger.start(
         file: entry,

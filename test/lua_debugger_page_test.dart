@@ -27,6 +27,8 @@ void main() {
     WidgetTester tester,
     String source, {
     String? library,
+    String? initialFile,
+    bool waitForSource = true,
   }) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
@@ -38,17 +40,10 @@ void main() {
       MaterialApp(
         home: LuaDebuggerPage(
           projectPath: project.path,
-          initialFile: file.path,
+          initialFile: initialFile ?? file.path,
           libraryPath: library,
         ),
       ),
-    );
-    await waitFor(
-      tester,
-      () => find
-          .byKey(const ValueKey('lua-debug-breakpoint-1'))
-          .evaluate()
-          .isNotEmpty,
     );
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -57,6 +52,15 @@ void main() {
       );
       await tester.runAsync(() => project.delete(recursive: true));
     });
+    if (waitForSource) {
+      await waitFor(
+        tester,
+        () => find
+            .byKey(const ValueKey('lua-debug-breakpoint-1'))
+            .evaluate()
+            .isNotEmpty,
+      );
+    }
   }
 
   String status(WidgetTester tester) =>
@@ -113,10 +117,18 @@ void main() {
     },
   );
 
-  testWidgets('step controls show true source position and limitation text', (
+  testWidgets('step controls retain the entry snapshot through a path alias', (
     tester,
   ) async {
-    await open(tester, 'local n = 1\nn = n + 1\nprint(n)\n');
+    Directory(p.join(project.path, 'sub')).createSync();
+    final alias =
+        '${project.path}${p.separator}sub${p.separator}..${p.separator}main.lua';
+    await open(
+      tester,
+      'local n = 1\nn = n + 1\nprint(n)\n',
+      initialFile: alias,
+    );
+    expect(alias, isNot(File(alias).resolveSymbolicLinksSync()));
     expect(find.textContaining('不支持用户协程'), findsOneWidget);
     await press(tester, 'lua-debug-start');
     await waitFor(tester, () => status(tester).contains('第 1 行'));
@@ -124,7 +136,15 @@ void main() {
       p.join(project.path, 'main.lua'),
     ).writeAsStringSync("error('changed')");
     await press(tester, 'lua-debug-into');
-    await waitFor(tester, () => status(tester).contains('第 2 行'));
+    await waitFor(
+      tester,
+      () =>
+          status(tester).contains('第 2 行') &&
+          find
+              .byKey(const ValueKey('lua-debug-breakpoint-1'))
+              .evaluate()
+              .isNotEmpty,
+    );
     expect(find.text('n (number) = 1'), findsOneWidget);
     expect(find.text('n = n + 1'), findsOneWidget);
     expect(find.text("error('changed')"), findsNothing);
@@ -133,6 +153,58 @@ void main() {
     expect(find.text('n (number) = 2'), findsOneWidget);
     await press(tester, 'lua-debug-out');
     await waitFor(tester, () => status(tester).contains('状态 0'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an escaped directory link never exposes source preview', (
+    tester,
+  ) async {
+    final foreign = Directory.systemTemp.createTempSync('lua_debug_foreign_');
+    addTearDown(() => foreign.deleteSync(recursive: true));
+    const foreignSource = 'local outside_only = 123';
+    File(p.join(foreign.path, 'other.lua')).writeAsStringSync(foreignSource);
+    final alias = Link(p.join(project.path, 'outside'));
+    await tester.runAsync(() async {
+      try {
+        await alias.create(foreign.path);
+      } on FileSystemException {
+        if (!Platform.isWindows) rethrow;
+        // A directory junction needs no Windows symlink privilege.
+        final created = await Process.run('cmd', [
+          '/c',
+          'mklink',
+          '/J',
+          alias.path,
+          foreign.path,
+        ]);
+        expect(
+          created.exitCode,
+          0,
+          reason: '${created.stdout}${created.stderr}',
+        );
+      }
+    });
+    await open(
+      tester,
+      'print(42)',
+      initialFile: p.join(alias.path, 'other.lua'),
+      waitForSource: false,
+    );
+    // Remove the owned link before open() removes the owned project directory.
+    addTearDown(() => alias.deleteSync());
+    await press(tester, 'lua-debug-start');
+    await waitFor(
+      tester,
+      () => find
+          .textContaining(
+            'Debugger requires a .lua source file inside its project',
+          )
+          .evaluate()
+          .isNotEmpty,
+    );
+    expect(find.text(foreignSource), findsNothing);
+    expect(find.byKey(const ValueKey('lua-debug-breakpoint-1')), findsNothing);
+    expect(status(tester), '尚未启动');
     expect(tester.takeException(), isNull);
   });
 

@@ -330,10 +330,13 @@ retained = setmetatable({}, {__gc = function() os.exit(9) end})
       final deferred = await session.resume();
       expect(deferred.state, LuaDebugState.paused);
       expect(deferred.stderr, contains('stop deferred'));
-      expect(deferred.frames.first.file, p.join(project.path, 'main.lua'));
+      expect(
+        deferred.frames.first.file,
+        await File(p.join(project.path, 'main.lua')).resolveSymbolicLinks(),
+      );
       await session.setBreakpoints([LuaBreakpoint(module.path, 3)]);
       final inModule = await session.resume();
-      expect(inModule.frames.first.file, module.path);
+      expect(inModule.frames.first.file, await module.resolveSymbolicLinks());
       expect(inModule.frames.first.line, 3);
       expect((await session.resume()).stdout, '42\n');
     },

@@ -88,6 +88,16 @@ An in-project directory is not a breakable location even though it resolves and
 stays inside the project. Never accept a breakpoint because a textual prefix
 matched.
 
+`LuaDebuggerPage` resolves the project root and source file before checking
+containment, reading previews or looking up cached source. Use the canonical
+file identity for previews, breakpoints and the entry snapshot cache, including
+Windows short/long paths and caller aliases. Keep that snapshot when the entry
+changes on disk during a paused session. Reject resolved paths outside the
+project without a lexical or missing-parent fallback. A missing source retains
+its filesystem error and clears the previous preview. After asynchronous path
+resolution and before publishing a disk read, require the current source
+generation so an older frame selection cannot replace the selected preview.
+
 The shared product adapter must attempt runtime disposal even when `stop()`
 rejects. Retain the original failure in console/terminal state, await the actual
 `workerExited` event independently of any dispose acknowledgement, then publish
@@ -199,6 +209,8 @@ packaged application or device run.
 | Debugger stop while paused | Pending line does not run; `<close>` and owned files are cleaned up |
 | Truncated chunk name from another file | Message stays verbatim; no invented line number |
 | Breakpoint alias of one project file | Accepted through canonical identity; outside, absent, or directory path rejected |
+| Debugger page entry alias after an on-disk edit | Original session preview retained under the canonical file identity |
+| Debugger page source link escapes the project | No outside preview or breakpoint buttons; startup rejects the escaped entry |
 | Initialization fails and cleanup completes | Rethrow the identical initialization error with its original stack |
 | Initialization fails and cleanup rejects before actual exit | Return the stopping session; keep the controller busy and permit explicit Stop retry |
 | Parser/backend unavailable | Nonempty unavailableReason; never an empty successful diagnostic result |
