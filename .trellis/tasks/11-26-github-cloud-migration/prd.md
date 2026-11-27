@@ -35,6 +35,6 @@ The historical cleanup review identified 32 candidates totaling 2,877,288,080 lo
 
 ## Signing and destructive-operation decisions
 
-Use the existing installer scope: Android test signing, unsigned iOS/OHOS and ad-hoc macOS without notarization. Complete packages do not imply store readiness or device acceptance. Production signing remains a separate credential-dependent follow-up and does not block this migration.
+Use the existing installer scope: unsigned Windows installer, Android test signing, unsigned iOS/OHOS and ad-hoc macOS without notarization. Complete packages do not imply store readiness or device acceptance. Production signing remains a separate credential-dependent follow-up and does not block this migration.
 
 No deletion or cleanup is authorized in this handoff. Report progress, missing evidence and receiving-Codex blockers to w5Y:p1. Do not repeat completed preservation actions or expose vault details. A future destructive-operation proposal would require a separate explicit scope decision and fresh inventory.

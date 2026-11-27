@@ -11,3 +11,4 @@
 {"file":".trellis/tasks/11-26-github-cloud-migration/research/cleanup-inventory.md","reason":"Confirm historical hold paths remain protected; no deletion, cleanup or further relocation is authorized"}
 {"file":".trellis/tasks/11-26-github-cloud-migration/research/handoff-summary.md","reason":"Check p1 ownership, both genuinely clean worktrees, separate gate/Actions/package evidence and mandatory target Codex acknowledgment"}
 {"file":".trellis/tasks/11-17-app-installer-packages/prd.md","reason":"Retain installer deliverables and signing limits; current directive supersedes historical local-validation/private-exception instructions"}
+{"file":".trellis/tasks/11-17-app-installer-packages/design.md","reason":"Retain installer dependencies, package outputs, read-back and failure behavior"}

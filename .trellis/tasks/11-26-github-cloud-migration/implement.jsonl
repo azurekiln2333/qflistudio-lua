@@ -7,7 +7,8 @@
 {"file":".trellis/tasks/11-26-github-cloud-migration/research/acceptance-review.md","reason":"Historical independent source findings, quality mapping and unresolved exact-SHA cloud/package evidence"}
 {"file":".trellis/spec/backend/application-ci.md","reason":"Application job contract, pinned inputs, package invalidation and signing evidence"}
 {"file":".trellis/spec/backend/native-ci.md","reason":"Native build matrix and verification of each platform"}
-{"file":".trellis/tasks/11-17-app-installer-packages/design.md","reason":"Installer dependencies, package outputs, read-back and failure behavior"}
+{"file":".trellis/tasks/11-17-app-installer-packages/prd.md","reason":"Retain installer requirements, package scope and signing limits"}
+{"file":".trellis/tasks/11-17-app-installer-packages/design.md","reason":"Retain installer dependencies, package outputs, read-back and failure behavior"}
 {"file":".trellis/tasks/11-26-github-cloud-migration/research/portability-and-actions.md","reason":"Workspace, project progress, core dependency and cloud-execution gaps"}
 {"file":".trellis/tasks/11-26-github-cloud-migration/research/cleanup-inventory.md","reason":"Historical literal inventory and protected hold paths only; no cleanup, deletion or further relocation"}
 {"file":".trellis/tasks/11-26-github-cloud-migration/research/handoff-summary.md","reason":"Current p1 leadership and worker ownership; separate gate/run/package evidence, both clean worktrees and target Codex handoff"}
