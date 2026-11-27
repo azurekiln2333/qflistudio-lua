@@ -1,51 +1,93 @@
 # Quality Guidelines
 
-> Code quality standards for backend development.
+## Scope and trigger
 
----
+All executable validation runs in GitHub Actions under the tracked root
+`AGENTS.md` policy. Local source/Git inspection and approved source edits are
+allowed. Do not run tests, lint, analysis, installers or dependency commands in
+either developer checkout.
 
-## Overview
+The `Source quality` workflow owns source inventory, portable Trellis closure,
+Python helper tests, workflow/prose lint and native-backed Linux/Windows tests.
+Application and native delivery contracts are in `application-ci.md` and
+`native-ci.md`. Acceptance requires those workflows on the published candidate
+SHA; a source review is not an execution pass.
 
-<!--
-Document your project's quality standards here.
+## Signatures
 
-Questions to answer:
-- What patterns are forbidden?
-- What linting rules do you enforce?
-- What are your testing requirements?
-- What code review standards apply?
--->
+The native Codex context hook is `.codex/hooks/inject-subagent-context.py`.
+Its materialization entry points are:
 
-(To be filled by the team)
+```python
+get_implement_context(repo_root: str, task_dir: str) -> str
+_materialize_jsonl_entries(base_path: str, jsonl_path: str,
+                           limits: dict[str, int], budget: _Budget) -> list[str]
+```
 
----
+Regression discovery uses `tools/test_ci_*.py` on Actions in both ordinary Python
+and `python -S`. `tools/test_ci_source_checks.py` contains the hook regressions.
+Do not execute the hook or its tests locally as a validation workaround.
 
-## Forbidden Patterns
+## Contracts
 
-<!-- Patterns that should never be used and why -->
+Most context inputs must resolve inside the repository or its existing Trellis
+root. The only approved external inputs belong to
+`.trellis/tasks/10-09-terminal-polish/implement.jsonl`:
 
-(To be filled by the team)
+- `../qflistudio-core/lib/editor/terminal_pane.dart`
+- `../qflistudio-core/lib/services/studio_profile.dart`
 
----
+Authorize these exact manifest/path pairs, not a sibling-directory prefix.
+The sibling must match core commit
+`573d1b6eecf1c2b392ad753264a5a09f62f8335e`. Check real path containment so a
+symlink, junction or traversal cannot substitute another external file.
+Retain the existing per-file and total context limits and binary handling.
+The two approved contents must reach the actual implement-agent context in an
+ordinary clean checkout, alongside the local entries and task artifacts.
 
-## Required Patterns
+## Validation and error matrix
 
-<!-- Patterns that must always be used -->
+| Input | Required result |
+| --- | --- |
+| Existing repository-local context | Preserve current materialization behavior. |
+| Exact owning manifest, approved core file and matching pin | Materialize the file through the normal formatter/budget. |
+| Same external path from another task or check manifest | Do not grant the external exception. |
+| Unlisted sibling file, directory request or alternate spelling | Do not grant the external exception. |
+| Wrong/missing core identity, missing file or escaped real path | Do not inject unverified external bytes. |
+| Invalid external input alongside valid local inputs | Do not treat the local inputs as proof that the external input was included. |
 
-(To be filled by the team)
+No failure may widen the allowlist or read a private fallback. Diagnostics must
+distinguish unavailable context from successfully injected content.
 
----
+## Good, base and bad cases
 
-## Testing Requirements
+Good: the terminal task requests both exact files from the pinned sibling, and
+`get_implement_context` contains both file contents.
 
-<!-- What level of testing is expected -->
+Base: a task uses only repository-local files; its existing content order,
+format and budget behavior are preserved.
 
-(To be filled by the team)
+Bad: a different task requests an approved filename, or an approved path is
+redirected outside the pinned sibling. The hook must not inject those bytes.
 
----
+## Required tests
 
-## Code Review Checklist
+Exercise the actual hook functions with synthetic checkout fixtures on Actions.
+Assert both approved contents appear in `get_implement_context`, rather than
+only asserting JSONL names or independent filesystem resolution. Cover the
+owning-manifest boundary, pin failure, arbitrary external paths, traversal,
+symlink escapes, directory entries and unaffected local inputs. Keep negative
+fixtures synthetic and avoid reading private profiles or backups.
 
-<!-- What reviewers should check -->
+The fresh-clone job also loads the portable file inventory, task context and
+seven-session history with the pinned core checkout. Those structural checks
+complement the hook materialization tests; neither substitutes for the other.
 
-(To be filled by the team)
+## Wrong and correct
+
+Wrong: accept parsed external JSONL names as proof of injection while the hook
+silently drops their bytes and marks the remaining context complete.
+
+Correct: enforce the narrow manifest/path/pin boundary in the hook and assert
+that its real materialization path includes both approved contents. Report
+runner validation as pending until the candidate's Actions run succeeds.

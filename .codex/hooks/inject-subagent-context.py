@@ -28,6 +28,7 @@ warnings.filterwarnings("ignore")
 
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -57,6 +58,15 @@ if sys.platform.startswith("win"):
 DIR_WORKFLOW = ".trellis"
 DIR_SPEC = "spec"
 FILE_TASK_JSON = "task.json"
+
+# This exception belongs only to the reviewed legacy implement manifest.
+# Keep the revision aligned with the existing Actions clone/core pin contract.
+PINNED_CORE_CONTEXT_MANIFEST = ".trellis/tasks/10-09-terminal-polish/implement.jsonl"
+PINNED_CORE_COMMIT = "573d1b6eecf1c2b392ad753264a5a09f62f8335e"
+PINNED_CORE_CONTEXT_FILES = {
+    "../qflistudio-core/lib/editor/terminal_pane.dart": "lib/editor/terminal_pane.dart",
+    "../qflistudio-core/lib/services/studio_profile.dart": "lib/services/studio_profile.dart",
+}
 
 # =============================================================================
 # Subagent Constants (change here to rename subagent types)
@@ -260,8 +270,56 @@ def _real_path_contained(base_real: str, target_real: str) -> bool:
         return False
 
 
-def _read_file_bytes(base_path: str, file_path: str) -> bytes | None:
-    """Read raw file bytes, return None if file doesn't exist."""
+def _read_pinned_core_bytes(
+    base_path: str, file_path: str, jsonl_path: str | None
+) -> bytes | None:
+    """Read exactly two committed core blobs for their exact owning manifest.
+
+    Fail closed on aliases, missing inputs, redirected paths or a different core
+    checkout. Read Git blobs, not potentially modified sibling working files.
+    Git probes are read-only, local and bounded; no helper or lifecycle runs.
+    """
+    if jsonl_path != PINNED_CORE_CONTEXT_MANIFEST or file_path not in PINNED_CORE_CONTEXT_FILES:
+        return None
+    try:
+        root = Path(base_path).resolve(strict=True)
+        manifest = root / jsonl_path
+        core = root.parent / "qflistudio-core"
+        relative = PINNED_CORE_CONTEXT_FILES[file_path]
+        target = core / relative
+        # Reject symlink/junction redirects, even to another file inside core.
+        for candidate in (manifest, core, target):
+            if candidate.resolve(strict=True) != candidate:
+                return None
+        if not manifest.is_file() or not target.is_file() or not (core / ".git").exists():
+            return None
+        command = ["git", "--no-optional-locks", "--no-replace-objects"]
+        options = {
+            "cwd": core, "capture_output": True, "check": True, "timeout": 2,
+            "env": {**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
+        }
+        identity = subprocess.run(
+            [*command, "rev-parse", "--show-toplevel", "HEAD"], **options
+        ).stdout.decode("utf-8").splitlines()
+        if (
+            len(identity) != 2
+            or Path(identity[0]).resolve(strict=True) != core
+            or identity[1] != PINNED_CORE_COMMIT
+        ):
+            return None
+        return subprocess.run(
+            [*command, "show", f"{PINNED_CORE_COMMIT}:{relative}"], **options
+        ).stdout
+    except (OSError, RuntimeError, ValueError, UnicodeError, subprocess.SubprocessError):
+        return None
+
+
+def _read_file_bytes(
+    base_path: str, file_path: str, *, jsonl_path: str | None = None
+) -> bytes | None:
+    """Read contained bytes, or an explicitly owned pinned-core context blob."""
+    if file_path in PINNED_CORE_CONTEXT_FILES:
+        return _read_pinned_core_bytes(base_path, file_path, jsonl_path)
     full_path = os.path.join(base_path, file_path)
     try:
         root_real = os.path.realpath(base_path)
@@ -339,10 +397,21 @@ def _materialize_file(
     reason: str,
     limits: dict[str, int],
     budget: _Budget,
+    *,
+    jsonl_path: str | None = None,
 ) -> str | None:
     """Read a JSONL-referenced file, apply the per-file cap, then budget it."""
-    data = _read_file_bytes(base_path, file_path)
+    data = _read_file_bytes(base_path, file_path, jsonl_path=jsonl_path)
     if data is None:
+        if jsonl_path == PINNED_CORE_CONTEXT_MANIFEST and file_path in PINNED_CORE_CONTEXT_FILES:
+            # Keep a failed approved input visible even when local entries load.
+            # Never emit exception messages, resolved paths or working-file data.
+            notice = (
+                f"[Trellis: unavailable context — {file_path}; "
+                "approved pinned-core input could not be verified or loaded]"
+            )
+            budget.add(len(notice.encode("utf-8")))
+            return notice
         return None
 
     size = len(data)
@@ -473,7 +542,8 @@ def _materialize_jsonl_entries(
             )
         else:
             block = _materialize_file(
-                base_path, entry["file"], entry["reason"], limits, budget
+                base_path, entry["file"], entry["reason"], limits, budget,
+                jsonl_path=jsonl_path,
             )
             if block:
                 blocks.append(block)

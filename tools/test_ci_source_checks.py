@@ -1,12 +1,24 @@
 """Source-quality helper regressions; executed only by Actions unittest discovery."""
 
+import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import ci_source_checks as checks
+
+
+_HOOK_SPEC = importlib.util.spec_from_file_location(
+    "trellis_inject_subagent_context",
+    checks.ROOT / ".codex/hooks/inject-subagent-context.py",
+)
+assert _HOOK_SPEC is not None and _HOOK_SPEC.loader is not None
+_HOOK = importlib.util.module_from_spec(_HOOK_SPEC)
+_HOOK_SPEC.loader.exec_module(_HOOK)
 
 
 def machine_run(names, *, skipped=(), suite="/checkout/test/example_test.dart", success=True):
@@ -61,6 +73,248 @@ class CloudBoundaryTests(unittest.TestCase):
                     patch.object(checks, "native_paths", return_value=(lua, script, script)), \
                     self.assertRaises(RuntimeError):
                 checks.runtime_environment()
+
+
+class HookCheckoutIntegrationTests(unittest.TestCase):
+    def test_actual_implement_context_includes_both_complete_pinned_core_blobs(self):
+        self.assertEqual(_HOOK.PINNED_CORE_COMMIT, checks.CORE_COMMIT)
+        self.assertEqual(_HOOK.PINNED_CORE_CONTEXT_MANIFEST,
+                         ".trellis/tasks/10-09-terminal-polish/implement.jsonl")
+        self.assertEqual(_HOOK.PINNED_CORE_CONTEXT_FILES, {
+            "../qflistudio-core/lib/editor/terminal_pane.dart": "lib/editor/terminal_pane.dart",
+            "../qflistudio-core/lib/services/studio_profile.dart": "lib/services/studio_profile.dart",
+        })
+        limits = {"max_file_bytes": 0, "max_artifact_bytes": 0, "max_total_bytes": 0}
+        with patch.object(_HOOK, "_get_limits", return_value=limits):
+            context = _HOOK.get_implement_context(
+                str(checks.ROOT), ".trellis/tasks/10-09-terminal-polish"
+            )
+        core = checks.ROOT.parent / "qflistudio-core"
+        for path, relative in _HOOK.PINNED_CORE_CONTEXT_FILES.items():
+            expected = checks.git("show", f"{checks.CORE_COMMIT}:{relative}", cwd=core)
+            self.assertTrue(expected)
+            self.assertIn(f"=== {path} ===", context)
+            self.assertIn(expected, context)
+
+
+class HookContextMaterializationTests(unittest.TestCase):
+    OWNER = ".trellis/tasks/10-09-terminal-polish"
+    LIMITS = {"max_file_bytes": 0, "max_artifact_bytes": 0, "max_total_bytes": 0}
+
+    def setUp(self):
+        # Runner-only fixtures exercise the real reader and formatter. Only
+        # read-only Git process responses and the budget config are substituted.
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = (Path(temporary.name) / "repo").resolve()
+        self.root.mkdir()
+        self.core = self.root.parent / "qflistudio-core"
+        (self.core / ".git").mkdir(parents=True)
+        self.task = self.root / self.OWNER
+        self.task.mkdir(parents=True)
+        (self.root / "local.md").write_text("LOCAL_CONTEXT_MARKER", encoding="utf-8")
+        (self.task / "prd.md").write_text("TASK_ARTIFACT_MARKER", encoding="utf-8")
+        self.rows = [{"file": "local.md", "reason": "local context"}]
+        self.blobs = {}
+        for number, (path, relative) in enumerate(_HOOK.PINNED_CORE_CONTEXT_FILES.items()):
+            target = self.core / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("UNCOMMITTED_CORE_WORKTREE_MARKER", encoding="utf-8")
+            self.blobs[relative] = f"PINNED_CORE_CONTENT_{number}\n".encode("utf-8")
+            # Exercise both schema spellings through actual materialization.
+            self.rows.append({"path" if number == 0 else "file": path, "reason": "core contract"})
+        self.write_manifest()
+        self.identity_root = self.core
+        self.identity_commit = checks.CORE_COMMIT
+        self.git_error = None
+
+    def write_manifest(self, rows=None, *, task=None, name="implement.jsonl"):
+        directory = self.task if task is None else task
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_text(
+            "\n".join(json.dumps(row) for row in (self.rows if rows is None else rows)) + "\n",
+            encoding="utf-8",
+        )
+
+    def git_response(self, command, **options):
+        self.assertEqual(command[:3], ["git", "--no-optional-locks", "--no-replace-objects"])
+        self.assertEqual(options["cwd"], self.core)
+        self.assertEqual(options["timeout"], 2)
+        self.assertTrue(options["check"])
+        self.assertEqual(options["env"]["GIT_OPTIONAL_LOCKS"], "0")
+        if self.git_error is not None:
+            raise self.git_error
+        if command[3:] == ["rev-parse", "--show-toplevel", "HEAD"]:
+            output = f"{self.identity_root}\n{self.identity_commit}\n".encode("utf-8")
+        else:
+            self.assertEqual(command[3], "show")
+            self.assertTrue(command[4].startswith(checks.CORE_COMMIT + ":"))
+            output = self.blobs[command[4].split(":", 1)[1]]
+        return subprocess.CompletedProcess(command, 0, stdout=output, stderr=b"")
+
+    def materialize(self, task_dir=OWNER, *, check=False):
+        getter = _HOOK.get_check_context if check else _HOOK.get_implement_context
+        with patch.object(_HOOK, "_get_limits", return_value=self.LIMITS), \
+                patch.object(_HOOK.subprocess, "run", side_effect=self.git_response) as git:
+            context = getter(str(self.root), task_dir)
+        self.git_calls = git
+        self.assertIn("LOCAL_CONTEXT_MARKER", context)
+        return context
+
+    def assert_no_core(self, context):
+        for content in self.blobs.values():
+            self.assertNotIn(content.decode("utf-8"), context)
+        self.assertNotIn("UNCOMMITTED_CORE_WORKTREE_MARKER", context)
+
+    def assert_unavailable(self, context, paths=None):
+        for path in (_HOOK.PINNED_CORE_CONTEXT_FILES if paths is None else paths):
+            self.assertIn(
+                f"[Trellis: unavailable context — {path}; "
+                "approved pinned-core input could not be verified or loaded]",
+                context,
+            )
+        self.assertNotIn(str(self.root.parent), context)
+
+    def symlink(self, link, target, *, directory=False):
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except (NotImplementedError, OSError):
+            if os.name == "nt":
+                self.skipTest("Windows runner does not permit fixture symlinks")
+            raise
+
+    def test_actual_materialization_includes_both_blobs_not_worktree_bytes(self):
+        context = self.materialize()
+        self.assertIn("TASK_ARTIFACT_MARKER", context)
+        for path, relative in _HOOK.PINNED_CORE_CONTEXT_FILES.items():
+            self.assertIn(f"=== {path} ===", context)
+            self.assertIn(self.blobs[relative].decode("utf-8"), context)
+        self.assertNotIn("UNCOMMITTED_CORE_WORKTREE_MARKER", context)
+        self.assertNotIn("unavailable context", context)
+        self.assertEqual(self.git_calls.call_count, 4)
+
+    def test_other_tasks_and_manifest_path_aliases_cannot_authorize_core(self):
+        other = ".trellis/tasks/other"
+        self.write_manifest(task=self.root / other)
+        for task_dir in (other, self.OWNER + "/.", self.OWNER + "/../10-09-terminal-polish",
+                         str(self.task)):
+            with self.subTest(task_dir=task_dir):
+                self.assert_no_core(self.materialize(task_dir))
+                self.git_calls.assert_not_called()
+
+    def test_check_manifest_and_unowned_direct_reads_cannot_authorize_core(self):
+        self.write_manifest(name="check.jsonl")
+        self.assert_no_core(self.materialize(check=True))
+        self.git_calls.assert_not_called()
+        for path in _HOOK.PINNED_CORE_CONTEXT_FILES:
+            self.assertIsNone(_HOOK._read_file_bytes(str(self.root), path))
+
+    def test_external_file_aliases_absolute_paths_and_traversal_remain_denied(self):
+        other = self.core / "lib/editor/other.dart"
+        other.write_text("OTHER_EXTERNAL_MARKER", encoding="utf-8")
+        cases = (
+            "../qflistudio-core/lib/editor/other.dart",
+            "../qflistudio-core/lib/editor/./terminal_pane.dart",
+            "../qflistudio-core/lib/editor/../editor/terminal_pane.dart",
+            r"..\qflistudio-core\lib\editor\terminal_pane.dart",
+            str(self.core / "lib/editor/terminal_pane.dart"),
+        )
+        for path in cases:
+            with self.subTest(path=path):
+                self.write_manifest([self.rows[0], {"file": path, "reason": "not approved"}])
+                context = self.materialize()
+                self.assert_no_core(context)
+                self.assertNotIn("OTHER_EXTERNAL_MARKER", context)
+                self.git_calls.assert_not_called()
+
+    def test_external_directory_entries_do_not_inherit_file_authorization(self):
+        (self.core / "lib/editor/context.md").write_text("DIRECTORY_ESCAPE_MARKER", encoding="utf-8")
+        self.write_manifest([self.rows[0], {
+            "file": "../qflistudio-core/lib/editor", "type": "directory", "reason": "not approved",
+        }])
+        context = self.materialize()
+        self.assertNotIn("DIRECTORY_ESCAPE_MARKER", context)
+        self.git_calls.assert_not_called()
+
+    def test_core_revision_and_repository_root_must_match(self):
+        for root, commit in ((self.core, "0" * 40), (self.root, checks.CORE_COMMIT)):
+            with self.subTest(root=root, commit=commit):
+                self.identity_root, self.identity_commit = root, commit
+                context = self.materialize()
+                self.assert_no_core(context)
+                self.assert_unavailable(context)
+                self.assertEqual(self.git_calls.call_count, 2)
+                self.assertTrue(all(call.args[0][3] == "rev-parse"
+                                    for call in self.git_calls.call_args_list))
+
+    def test_git_probe_failure_or_timeout_fails_closed(self):
+        for error in (OSError("PRIVATE_ERROR_MARKER"), subprocess.TimeoutExpired("git", 2),
+                      subprocess.CalledProcessError(1, "git", stderr="PRIVATE_ERROR_MARKER")):
+            with self.subTest(error=type(error).__name__):
+                self.git_error = error
+                context = self.materialize()
+                self.assert_no_core(context)
+                self.assert_unavailable(context)
+                self.assertNotIn("PRIVATE_ERROR_MARKER", context)
+
+    def test_missing_approved_file_has_notice_without_losing_other_context(self):
+        target = self.core / "lib/editor/terminal_pane.dart"
+        target.rename(target.with_suffix(".missing"))
+        context = self.materialize()
+        self.assert_unavailable(context, ("../qflistudio-core/lib/editor/terminal_pane.dart",))
+        self.assertIn(self.blobs["lib/services/studio_profile.dart"].decode("utf-8"), context)
+        self.assertEqual(self.git_calls.call_count, 2)
+
+    def test_approved_core_file_symlink_escape_is_denied(self):
+        outside = self.root.parent / "outside.dart"
+        outside.write_text("EXTERNAL_SYMLINK_MARKER", encoding="utf-8")
+        target = self.core / "lib/editor/terminal_pane.dart"
+        target.rename(target.with_suffix(".original"))
+        self.symlink(target, outside)
+        context = self.materialize()
+        self.assertNotIn(self.blobs["lib/editor/terminal_pane.dart"].decode("utf-8"), context)
+        self.assertNotIn("EXTERNAL_SYMLINK_MARKER", context)
+        self.assert_unavailable(context, ("../qflistudio-core/lib/editor/terminal_pane.dart",))
+        self.assertIn(self.blobs["lib/services/studio_profile.dart"].decode("utf-8"), context)
+        self.assertEqual(self.git_calls.call_count, 2)
+
+    def test_core_directory_symlink_cannot_redirect_the_checkout(self):
+        redirected = self.root.parent / "redirected-core"
+        self.core.rename(redirected)
+        self.symlink(self.core, redirected, directory=True)
+        context = self.materialize()
+        self.assert_no_core(context)
+        self.assert_unavailable(context)
+        self.git_calls.assert_not_called()
+
+    def test_approved_file_parent_symlink_escape_is_denied(self):
+        library = self.core / "lib"
+        redirected = self.root.parent / "redirected-lib"
+        library.rename(redirected)
+        self.symlink(library, redirected, directory=True)
+        context = self.materialize()
+        self.assert_no_core(context)
+        self.assert_unavailable(context)
+        self.git_calls.assert_not_called()
+
+    def test_redirected_owner_manifest_cannot_authorize_core(self):
+        manifest = self.task / "implement.jsonl"
+        redirected = self.root / "redirected-manifest.jsonl"
+        manifest.rename(redirected)
+        self.symlink(manifest, redirected)
+        context = self.materialize()
+        self.assert_no_core(context)
+        self.assert_unavailable(context)
+        self.git_calls.assert_not_called()
+
+    def test_repository_symlink_and_symlink_traversal_escape_stay_denied(self):
+        self.symlink(self.root / "core-link", self.core, directory=True)
+        for path in ("core-link/lib/editor/terminal_pane.dart",
+                     "core-link/../qflistudio-core/lib/editor/terminal_pane.dart"):
+            with self.subTest(path=path):
+                self.write_manifest([self.rows[0], {"file": path, "reason": "symlink escape"}])
+                self.assert_no_core(self.materialize())
+                self.git_calls.assert_not_called()
 
 
 class OhosProfileTests(unittest.TestCase):
