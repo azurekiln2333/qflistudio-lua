@@ -1,7 +1,10 @@
 import json, re, io, sys
 from collections import Counter
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
-BASE = r"D:/MyNewProjects/qfli_studio_core/assets/content"
+from pathlib import Path
+
+# Historical audit source. Execute only in GitHub Actions.
+BASE = Path(__file__).resolve().parents[5] / "qflistudio-core/assets/content"
 def load(p):
     with open(p, encoding='utf-8') as f: return json.load(f)
 ex = load(f"{BASE}/examples.json")

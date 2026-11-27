@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "reviewDate": "2026-11-27",
+  "scope": "Reviewed project-only account of all seven original local journal sessions. Historical observations are not new migration validation. Original journals, developer identity, session fingerprints and runtime records stay local.",
+  "sessions": [
+    {
+      "id": 1,
+      "date": "2026-09-30",
+      "title": "Embed Lua toolchain and deliver Release packages",
+      "sourceCommits": ["f0a5b72", "da3a662"],
+      "evidence": [
+        "Original session 1 records upstream Lua 5.4.8, the FFI runner, editor syntax/compile tools and native ABI packaging.",
+        "The session records Flutter analysis, 18 Flutter tests and native CTest passing, plus non-debug Android ARM64 and HarmonyOS ARM64/x64 packages.",
+        ".trellis/tasks/archive/2026-09/09-30-lua-toolchain/verification.md preserves the archived task evidence."
+      ],
+      "limits": [
+        "The user declined further device debugging. Final product install/UI was unverified.",
+        "The Windows application build required Visual Studio C++ tools. A recorded historical pass is not acceptance of the current tree."
+      ],
+      "outstanding": ["Keep device/UI acceptance separate from build evidence; preserve unrelated user changes."],
+      "recordedStatus": "Session completed; later platform and product tasks remain independent."
+    },
+    {
+      "id": 2,
+      "date": "2026-10-26",
+      "title": "Publish verified offline IDE foundation and README trio",
+      "sourceCommits": ["4ca62dd7746601c7e835c576413c03781e576867", "aa6d8861642e64a988f66d1c420491f2bf4196e0"],
+      "evidence": [
+        "Original session 2 records a reviewed 216-path publication: offline tools, diagnostics, real debugging, content, native integration and three README languages.",
+        "It records four raw receipt hashes protected by exact-file Git attributes, 373 host tests passing and 1 skipped, and 20 defined full1282 host assertions passing. The journal does not establish 20 host profiles.",
+        "The recorded host report retained 800 historical LF strict-byte differences and marked OHOS not_evaluated. All 379 tested source files were unchanged; normal/strict Chinese lint and candidate/autocrlf receipt checks passed historically.",
+        "All five remote main refs were recorded at the foundation commit and then the documentation follow-up; an ordinary noninteractive GitLab SSH push was retried without force.",
+        ".trellis/tasks/10-22-offline-ide-completeness/research/lua-publication-20261026.md and its research/.gitattributes retain publication/receipt context."
+      ],
+      "limits": [
+        "The complete handoff took 355967 ms, exceeding the 330000 ms limit despite host success and natural release of its owned process job.",
+        "The umbrella task remained in_progress. Device work remained deferred; no old execution authorization could be replayed.",
+        "These historical multi-repository receipts do not authorize inspecting or publishing another checkout during migration."
+      ],
+      "outstanding": [
+        "Allocate a fresh target inventory before device work.",
+        "Bind current-source HAP, ABI, signature and recovery evidence to a new authorized attempt.",
+        "Preserve R1-R14 remaining gates and keep the umbrella task unfinished."
+      ],
+      "recordedStatus": "Foundation publication completed; product umbrella remains in_progress."
+    },
+    {
+      "id": 3,
+      "date": "2026-10-28",
+      "title": "Build OHOS release app with Flutter debug disabled",
+      "sourceCommits": [],
+      "evidence": [
+        "Original session 3 records a normal-main ARM64 release .app build with existing signing configuration; no source edit was needed because QfliApp already disabled the debug banner.",
+        "The recorded build used QFLI_DIAG_TABBAR=false, QFLI_PERF=false and build-number 1000000 and completed in 97.3 seconds.",
+        "Packaged module.json reported buildMode=release and debug=false. ARM64 AOT/native libraries were present and a kernel blob was absent.",
+        "The recorded command terminated with status 0, its private job became inactive, handles closed and five source/signing configuration hashes remained unchanged.",
+        "Artifact build/ohos/app/ohos-default-signed.app: 20255417 bytes, SHA256 00b6dec63b77b8db07b6e6e25bcc3e65f2ece813ad3c0f6200cac90ecfab34a0."
+      ],
+      "limits": [
+        "This is historical build/package evidence, not current device or migration acceptance.",
+        "Private execution/session identifiers and signing configuration contents are deliberately not reproduced."
+      ],
+      "outstanding": ["Retain the original artifact pending approved disposition; the umbrella task remains in_progress."],
+      "recordedStatus": "Build session completed; no new commit."
+    },
+    {
+      "id": 4,
+      "date": "2026-10-29",
+      "title": "Build and install Android release APK through ADB",
+      "sourceCommits": [],
+      "evidence": [
+        "Original session 4 records an ARM64 release build and installation on a verified Android 16 device without clearing user data. No production source/configuration changed.",
+        "Diagnostics were disabled. assembleRelease completed in 155.7 seconds; the original command terminated with status 0 and released its private job/handles.",
+        "APK build/app/outputs/flutter-apk/app-release.apk: 30323678 bytes, SHA256 0f6cdabe5ff05ca47a5f45e6bb304b565c40051d9c24f1606c0bd19bb3f783de.",
+        "apksigner v2 passed with the existing Android Debug certificate. The application was nondebuggable, v1.0.0/code1. Pushed and installed base.apk hashes matched; replace-install and launcher succeeded. The session removed only its own temporary APK."
+      ],
+      "limits": [
+        "This establishes a historical build/install/launch, not complete offline IDE acceptance or production signing.",
+        "Device identifiers and private execution identifiers are omitted. No new ADB operation is authorized."
+      ],
+      "outstanding": ["Keep the recorded APK and its evidence; finish the larger product acceptance gates separately."],
+      "recordedStatus": "Install session completed; umbrella remains in_progress."
+    },
+    {
+      "id": 5,
+      "date": "2026-11-17",
+      "title": "Native GitHub Actions across all platforms",
+      "sourceCommits": ["b0f43eb", "02a5876", "560eea3", "0fc09c1"],
+      "evidence": [
+        "Original session 5 records GitHub run 43925767369 with all nine native jobs passing across six platforms and nine artifacts totaling 15.03 MiB.",
+        "The work added the native matrix, iOS static archives and reports while preserving local user files/caches.",
+        "The journal records historical Windows CTest, 22 Script probes, actionlint and failure-report checks passing.",
+        ".trellis/tasks/archive/2026-11/11-17-native-github-actions/cloud-verification.json and review.md preserve the cloud evidence and verification limits."
+      ],
+      "limits": [
+        "The recorded branch was ci/native-all-platforms; the session's merge-to-main note is historical, not permission for a worker to merge.",
+        "Library/report artifacts are not proof of the new downloadable compiler intermediate contract."
+      ],
+      "outstanding": ["Revalidate the final migration SHA using the current native workflow and downloaded-artifact verification on runners."],
+      "recordedStatus": "Historical native CI session completed."
+    },
+    {
+      "id": 6,
+      "date": "2026-11-17",
+      "title": "Align GPL v3 licensing with the main project",
+      "sourceCommits": ["a2ee30c"],
+      "evidence": [
+        "Original session 6 records the exact GPL v3 license alignment, three README declarations and preserved third-party notices.",
+        "Independent review passed historically and the work commit was published to the then-current GitHub native branch.",
+        ".trellis/tasks/archive/2026-11/11-17-gpl-license/verification.md retains the license task evidence."
+      ],
+      "limits": ["Full-application CI was still planning at that moment; this licensing record makes no package acceptance claim."],
+      "outstanding": ["Retain GPL and third-party notices in source and every relevant current CI artifact."],
+      "recordedStatus": "Historical licensing session completed."
+    },
+    {
+      "id": 7,
+      "date": "2026-11-17",
+      "title": "Verified seven-platform GitHub application builds",
+      "sourceCommits": ["24e8940", "1cb8693", "c95351a", "c81ef0f", "3348b1b", "6cb5aa9", "903985a"],
+      "evidence": [
+        "Original session 7 records application run 43954515357 with 8/8 jobs and native run 43954515341 with 9/9 jobs at source 6cb5aa9.",
+        "The work embedded Script on Apple, added browser editing/persistence with native execution disabled, and pinned SDK/core inputs.",
+        "All eight app ZIPs were recorded as passing checksum/license/source inspection; both macOS apps passed deep strict ad-hoc signature verification. The work recorded eight package hashes and Windows/Linux native regressions.",
+        "Historical 22 helper tests, targeted Dart checks, Chrome persistence, actionlint and Chinese lint passed. The session removed only its own verification ZIP downloads and retained user caches.",
+        ".trellis/tasks/archive/2026-11/11-17-app-github-actions/artifact-verification.json, cloud-runs.md and verification.md preserve exact package receipts."
+      ],
+      "limits": [
+        "The historical eight-job run does not validate the pending installer/intermediate changes or a later commit.",
+        "Android test signing, unsigned iOS/OHOS and ad-hoc macOS do not establish store readiness, notarization or device acceptance.",
+        "Browser release-bundle and OS file-picker/download interaction acceptance remain distinct from host and Chrome persistence tests."
+      ],
+      "outstanding": [
+        "Use fresh app/native/quality Actions runs for the final migration SHA.",
+        "Track distribution signing, device startup and browser file-picker/download acceptance as separate follow-ups."
+      ],
+      "recordedStatus": "Historical application CI session completed; installer/migration work remains open."
+    }
+  ],
+  "activeTasks": [
+    {"path": ".trellis/tasks/00-bootstrap-guidelines/task.json", "statusAtReview": "in_progress", "outstanding": "Generic backend/frontend guideline scaffolds remain incomplete; migration preserves them without declaring bootstrap done."},
+    {"path": ".trellis/tasks/10-01-content-code-import/task.json", "statusAtReview": "in_progress", "outstanding": "Preserve task verification, deferred work and core-owned changes; branch and base_branch are both main."},
+    {"path": ".trellis/tasks/10-01-native-platforms/task.json", "statusAtReview": "in_progress", "outstanding": "Retain platform-specific/device limits; branch and base_branch are both main."},
+    {"path": ".trellis/tasks/10-08-ohpm-lock-repair/task.json", "statusAtReview": "planning", "outstanding": "Both historical context manifests are empty. Curate before a future sub-agent start; migration must not invent completed work."},
+    {"path": ".trellis/tasks/10-09-terminal-polish/task.json", "statusAtReview": "in_progress", "outstanding": "Keep legacy path records, remap only two core paths to the pinned sibling, and retain terminal verification; branch/base are main."},
+    {"path": ".trellis/tasks/10-15-lua-store-readiness/task.json", "statusAtReview": "planning", "outstanding": "Preserve parent and all three children. Earlier audits are historical and may be superseded by later evidence, not automatically completed."},
+    {"path": ".trellis/tasks/10-15-lua-learning-content/task.json", "statusAtReview": "planning", "outstanding": "Keep parent link and content-audit scope; a later product publication does not close this task without acceptance review."},
+    {"path": ".trellis/tasks/10-15-lua-offline-mobile-release/task.json", "statusAtReview": "planning", "outstanding": "Keep offline/mobile/device acceptance and parent link."},
+    {"path": ".trellis/tasks/10-15-lua-terminal-completeness/task.json", "statusAtReview": "planning", "outstanding": "Keep terminal delegate and parent acceptance scope."},
+    {"path": ".trellis/tasks/10-22-offline-ide-completeness/task.json", "statusAtReview": "in_progress", "outstanding": "Preserve R1-R14, device deferral, exact receipts and timing/resource limits; branch/base are main."},
+    {"path": ".trellis/tasks/11-17-app-installer-packages/task.json", "statusAtReview": "in_progress", "outstanding": "Migration absorbs its main/cloud-only sequence, not its completion. Keep six task files and installer acceptance."},
+    {"path": ".trellis/tasks/11-26-github-cloud-migration/task.json", "statusAtReview": "in_progress", "outstanding": "Coordinator p1 owns the orchestrator publication gate, final-SHA app/native/quality acceptance, genuinely clean source and target, exact commit/tree comparison and target Codex acknowledgment. Preservation is attested in research/directive-20261127.md, not independently reverified here. No cleanup is authorized."}
+  ],
+  "preservation": {
+    "originals": ["Original journal and both workspace indexes remain ignored and untouched. Their project decisions, commit references, historical verification limits and unfinished work are represented in this versioned record.", "The global workspace index still lists no developer, while the personal index contains all seven sessions. This reviewed record resolves coverage without rewriting either original."],
+    "localOnly": [".trellis/workspace/", ".trellis/.runtime/", ".trellis/.developer", ".trellis/.current-task", ".trellis/.template-hashes.json", ".trellis/.version"],
+    "archiveLimit": "Five baseline in-progress task records use branch=base_branch=main. Preserve their metadata and status. Future archive operations require an explicit review of this legacy limitation, not fabricated branch evidence or automatic completion.",
+    "protectedInputs": ["The Preservation section of .trellis/tasks/11-26-github-cloud-migration/research/directive-20261127.md records the user-provided p1 attestation: private OHOS and scratch originals were backed up byte-for-byte in restricted storage, scratch was moved there, and the public unsigned profile was prepared from committed non-signing fields.", "That section also attests p1 backed up 51 recovery-material/journal files and verified their hashes. This record does not independently verify private bytes, permissions, backup completeness or Git equivalence. No private storage location, fingerprint or size is published here.", "Old ignored build/.dart_tool patches, source snapshots, nested checkout, reports and release evidence remain in place. Complete Git equivalence for every ignored fragment is unproven; migration must not claim that every local code fragment was transferred."],
+    "currentDirective": ".trellis/tasks/11-26-github-cloud-migration/research/directive-20261127.md supersedes conflicting November 26 coordination. Both source and destination must be genuinely clean with no private status exceptions. Agents do not push; publication uses the orchestrator gate. Target Codex acknowledgment is required. Do not repeat completed preservation actions or perform cleanup.",
+    "cloudRule": "Historical local command results are retained as history only. All new checks/builds/tests/lint/install/generation/packaging/artifact inspection run in GitHub Actions.",
+    "followUp": "Use the current task artifacts as the authority for unfinished requirements. Publish new reviewed progress records by named files only; never copy ignored journals or runtime directories wholesale."
+  }
+}

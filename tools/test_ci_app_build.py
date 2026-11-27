@@ -254,7 +254,8 @@ class ApplicationPackageTests(unittest.TestCase):
             args = argparse.Namespace(platform="macos", arch="x86_64", output=root / "artifact",
                                       flutter_root=root / "sdk")
             manifest = {}
-            with patch.object(ci, "ROOT", root), patch.object(ci, "collect"):
+            with patch.object(ci, "ROOT", root), patch.object(ci, "collect"), \
+                    patch.object(ci.payloads, "capture_app", return_value={"native": "fixture", "flutter": "fixture"}):
                 with patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]):
                     with patch.object(ci, "core_source_binding", return_value=(root, {})):
                         with patch.object(ci, "run", return_value="") as run:
@@ -265,10 +266,61 @@ class ApplicationPackageTests(unittest.TestCase):
             self.assertEqual(env["FLUTTER_XCODE_CODE_SIGN_IDENTITY"], "-")
             self.assertEqual(env["FLUTTER_XCODE_CODE_SIGN_STYLE"], "Manual")
 
+    def test_failed_intermediate_capture_never_reaches_package_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = argparse.Namespace(platform="linux", arch="x86_64", output=root / "artifact",
+                                      flutter_root=root / "sdk")
+            manifest = {"packages": [], "installers": [], "application_package": False}
+            with patch.object(ci, "ROOT", root), patch.object(ci, "collect") as collect, \
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]), \
+                    patch.object(ci, "core_source_binding", return_value=(root, {})), \
+                    patch.object(ci, "run", return_value=""), \
+                    patch.object(ci.payloads, "capture_app", side_effect=RuntimeError("missing compiler object")):
+                with self.assertRaisesRegex(RuntimeError, "missing compiler object"):
+                    ci.build(args, manifest)
+            collect.assert_not_called()
+            self.assertFalse((args.output / "packages").exists())
+            self.assertEqual(manifest["packages"], [])
+            self.assertFalse(manifest["application_package"])
+
+    def test_android_captures_abi_objects_before_aab_build_and_collection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = argparse.Namespace(platform="android", arch="universal", output=root / "artifact",
+                                      flutter_root=root / "sdk")
+            manifest, events = {}, []
+
+            def command(argv, *unused, **options):
+                if "build" in argv:
+                    events.append(argv[argv.index("build") + 1])
+                return ""
+
+            def native(*unused, **options):
+                events.append("native-capture")
+                self.assertEqual(options["phase"], "split_apk_complete_before_aab")
+                return "fixture-native"
+
+            def capture(*unused):
+                events.append("flutter-capture")
+                self.assertEqual(manifest["intermediate_payloads"]["native"], "fixture-native")
+                return {"native": "fixture-native", "flutter": "fixture-flutter"}
+
+            with patch.object(ci, "ROOT", root), \
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]), \
+                    patch.object(ci, "core_source_binding", return_value=(root, {})), \
+                    patch.object(ci, "run", side_effect=command), \
+                    patch.object(ci.payloads, "capture_app_native", side_effect=native), \
+                    patch.object(ci.payloads, "capture_app", side_effect=capture), \
+                    patch.object(ci, "collect", side_effect=lambda *unused: events.append("collect")):
+                ci.build(args, manifest)
+            self.assertEqual(events, ["apk", "native-capture", "appbundle", "flutter-capture", "collect"])
+
     def test_macos_package_requires_deep_signature_verification(self):
         for signed in (False, True):
             with self.subTest(signed=signed), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
+                (root / "pubspec.yaml").write_text("version: 1.0.0+1\n", encoding="utf-8")
                 bundle = root / "build/macos/Build/Products/Release/QFLIScript.app"
                 for name in ("MacOS/QFLIScript", "Frameworks/FlutterMacOS.framework/FlutterMacOS",
                              "Frameworks/App.framework/App"):
@@ -292,13 +344,21 @@ class ApplicationPackageTests(unittest.TestCase):
                         raise RuntimeError("App.framework is not signed at all")
                     return "valid on disk\n"
 
+                def image(**job):
+                    (job["staging"] / "qfliscript-macos-x86_64.dmg").write_bytes(b"fixture image")
+                    return [{"file": "qfliscript-macos-x86_64.dmg", "format": "dmg",
+                             "verification": "fixture_verified"}]
+
                 with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_assets", return_value=[]):
                     with patch.object(ci, "run", side_effect=inspect) as run:
-                        if signed:
-                            ci.collect(args, manifest, root)
-                        else:
-                            with self.assertRaisesRegex(RuntimeError, "not signed at all"):
+                        with patch.object(ci.installers, "create", side_effect=image) as create:
+                            if signed:
                                 ci.collect(args, manifest, root)
+                            else:
+                                with self.assertRaisesRegex(RuntimeError, "not signed at all"):
+                                    ci.collect(args, manifest, root)
+                # An application that fails its inspection never reaches the installer step.
+                self.assertEqual(create.call_count, int(signed))
                 verify = next(call for call in run.call_args_list
                               if call.args[0][:2] == ["codesign", "--verify"])
                 self.assertEqual(verify.args[0], ["codesign", "--verify", "--deep", "--strict",
@@ -310,6 +370,16 @@ class ApplicationPackageTests(unittest.TestCase):
                     report = json.loads((output / "reports/package-inspection.json").read_text())[0]
                     self.assertEqual(report["signing_verification"],
                                      "deep_strict_verification_passed_not_notarized")
+                    job = create.call_args.kwargs
+                    self.assertEqual((job["platform"], job["arch"], job["bundle"], job["root"]),
+                                     ("macos", "x86_64", bundle, root))
+                    self.assertIs(job["run"], run)
+                    self.assertEqual([item["path"] for item in manifest["packages"]],
+                                     ["packages/qfliscript-macos-x86_64.tar.gz",
+                                      "packages/qfliscript-macos-x86_64.dmg"])
+                    self.assertEqual(manifest["installers"],
+                                     [{"path": "packages/qfliscript-macos-x86_64.dmg", "format": "dmg",
+                                       "verification": "fixture_verified"}])
 
     def test_bridge_check_requires_debugger_and_cancellation_exports(self):
         with self.assertRaisesRegex(RuntimeError, "qfli_lua_debug_new"):
@@ -326,11 +396,13 @@ class ApplicationPackageTests(unittest.TestCase):
             report = output / "reports/build.log"
             report.write_text("actual failure", encoding="utf-8")
             manifest = {"status": "passed", "application_package": True,
-                        "packages": [{"path": "packages/app.apk"}], "verification": "passed"}
+                        "packages": [{"path": "packages/app.apk"}], "verification": "passed",
+                        "installers": [{"path": "packages/app.apk"}]}
             ci.finalize(argparse.Namespace(output=output, job_status="failure"), manifest)
             self.assertFalse((output / "packages").exists())
             self.assertEqual(report.read_text(), "actual failure")
             self.assertEqual(manifest["packages"], [])
+            self.assertEqual(manifest["installers"], [])
             self.assertFalse(manifest["application_package"])
             self.assertEqual(manifest["status"], "failed")
 
@@ -347,6 +419,7 @@ class ApplicationPackageTests(unittest.TestCase):
             manifest_path = output / "manifest.json"
             ci.write_json(manifest_path, {"status": "passed", "application_package": True,
                                          "packages": [{"path": "packages/app.apk"}],
+                                         "installers": [{"path": "packages/app.apk"}],
                                          "verification": "release_compiled_and_package_inspected"})
             argv = ["ci_app_build.py", "finalize", "--platform", "android", "--arch", "universal",
                     "--output-dir", str(output)]
@@ -360,6 +433,7 @@ class ApplicationPackageTests(unittest.TestCase):
             self.assertFalse(actual["application_package"])
             self.assertEqual(actual["verification"], "failed_see_reports")
             self.assertEqual(actual["packages"], [])
+            self.assertEqual(actual["installers"], [])
             self.assertFalse((output / "packages").exists())
             self.assertFalse((output / "SHA256SUMS").exists())
             self.assertIn("injected " + fault + " failure", (output / "reports/finalize-failure.txt").read_text())
@@ -374,6 +448,7 @@ class ApplicationPackageTests(unittest.TestCase):
     def test_web_report_distinguishes_source_suite_from_release_bundle(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            (root / "pubspec.yaml").write_text("version: 1.0.0+1\n", encoding="utf-8")
             bundle = root / "build/web"
             (bundle / "assets").mkdir(parents=True)
             for name in ("index.html", "main.dart.js", "flutter_bootstrap.js", "assets/AssetManifest.bin"):
@@ -388,6 +463,118 @@ class ApplicationPackageTests(unittest.TestCase):
             self.assertEqual(report["browser_tests"], manifest["browser_tests"])
             self.assertEqual(report["release_bundle_browser_tests"], "not_run")
             self.assertEqual(manifest["release_bundle_browser_tests"], "not_run")
+            # A browser bundle is deployed, not installed.
+            self.assertEqual(manifest["installers"], [])
+            self.assertEqual(json.loads((output / "reports/installer-inspection.json").read_text()), [])
+
+    def desktop_fixture(self, root):
+        (root / "pubspec.yaml").write_text("name: fixture\nversion: 2.3.4+56\n", encoding="utf-8")
+        bundle = root / "build/linux/x64/release/bundle"
+        bundle.mkdir(parents=True)
+        (bundle / "qfli_lua").write_bytes(b"fixture executable")
+        output = root / "artifacts/app-linux-x86_64"
+        (output / "reports").mkdir(parents=True)
+        return bundle, output, argparse.Namespace(platform="linux", arch="x86_64", output=output)
+
+    def test_installers_are_published_with_the_inspected_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, output, args = self.desktop_fixture(root)
+            manifest = {"packages": [], "installers": [], "application_package": False}
+
+            def packages(**job):
+                self.assertFalse((output / "packages").exists())
+                self.assertTrue(job["work"].is_dir())
+                self.assertNotEqual(job["work"], job["staging"])
+                created = []
+                for suffix in ("rpm", "deb"):
+                    name = f"qfliscript-linux-x86_64.{suffix}"
+                    (job["staging"] / name).write_bytes(suffix.encode("ascii"))
+                    created.append({"file": name, "format": suffix, "verification": "fixture_verified",
+                                    "signing": "unsigned_package"})
+                return created
+
+            with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_desktop", return_value={}):
+                with patch.object(ci.installers, "create", side_effect=packages) as create:
+                    ci.collect(args, manifest, root)
+            names = ["qfliscript-linux-x86_64.tar.gz", "qfliscript-linux-x86_64.rpm",
+                     "qfliscript-linux-x86_64.deb"]
+            self.assertEqual([item["path"] for item in manifest["packages"]],
+                             ["packages/" + name for name in names])
+            for item in manifest["packages"]:
+                path = output / item["path"]
+                self.assertEqual((item["bytes"], item["sha256"]), (path.stat().st_size, ci.digest(path)))
+            self.assertEqual(manifest["installers"],
+                             [{"path": "packages/" + name, "format": name.rsplit(".", 1)[1],
+                               "verification": "fixture_verified"} for name in names[1:]])
+            self.assertEqual(manifest["application_version"], "2.3.4+56")
+            self.assertTrue(manifest["application_package"])
+            report = json.loads((output / "reports/installer-inspection.json").read_text())
+            self.assertEqual([item["file"] for item in report], names[1:])
+            job = create.call_args.kwargs
+            self.assertEqual((job["platform"], job["arch"], job["bundle"], job["root"]),
+                             ("linux", "x86_64", bundle, root))
+            self.assertEqual(job["version"], {"name": "2.3.4", "build": "56"})
+            self.assertEqual(job["reports"], output / "reports")
+            # The staging and scratch directories do not remain next to the artifact.
+            self.assertEqual([path.name for path in output.parent.iterdir()], [output.name])
+
+    def test_failed_installer_publishes_no_package(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _, output, args = self.desktop_fixture(root)
+            manifest = {"packages": [], "installers": [], "application_package": False}
+
+            def partial(**job):
+                (job["staging"] / "qfliscript-linux-x86_64.rpm").write_bytes(b"unverified package")
+                (job["work"] / "scratch").write_bytes(b"scratch")
+                raise RuntimeError("injected installer failure")
+
+            with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_desktop", return_value={}):
+                with patch.object(ci.installers, "create", side_effect=partial):
+                    with self.assertRaisesRegex(RuntimeError, "injected installer failure"):
+                        ci.collect(args, manifest, root)
+            # The inspected archive is withheld too: a job publishes all of its packages or none.
+            self.assertFalse((output / "packages").exists())
+            self.assertEqual([path.name for path in output.parent.iterdir()], [output.name])
+            self.assertEqual(manifest, {"packages": [], "installers": [], "application_package": False,
+                                        "application_version": "2.3.4+56"})
+            self.assertFalse((output / "reports/installer-inspection.json").exists())
+
+    def test_mobile_packages_are_listed_as_installers_without_the_store_bundle(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "pubspec.yaml").write_text("version: 1.0.0+1\n", encoding="utf-8")
+            abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
+            sources = [f"build/app/outputs/flutter-apk/app-{abi}-release.apk" for abi in abis]
+            sources += ["build/app/outputs/bundle/release/app-release.aab",
+                        "build/ohos/hap/entry-default-unsigned.hap", "sdk/build-tools/35.0.0/zipalign"]
+            for name in sources:
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(name.encode("ascii"))
+            expected = {"android": [f"app-{abi}-release.apk" for abi in abis],
+                        "ohos": ["entry-default-unsigned.hap"]}
+            for platform, names in expected.items():
+                output = root / "artifacts" / platform
+                (output / "reports").mkdir(parents=True)
+                args = argparse.Namespace(platform=platform, arch="fixture", output=output)
+                manifest = {}
+                with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_mobile", return_value={}):
+                    with patch.object(ci, "run", return_value=""):
+                        with patch.dict(os.environ, {"ANDROID_HOME": str(root / "sdk")}):
+                            with patch.object(ci.installers, "create") as create:
+                                ci.collect(args, manifest, root)
+                create.assert_not_called()
+                self.assertEqual(manifest["installers"],
+                                 [{"path": "packages/" + name, "format": name.rsplit(".", 1)[1],
+                                   "verification": "package_inspected_installation_not_run"}
+                                  for name in names])
+                published = [item["path"] for item in manifest["packages"]]
+                self.assertEqual(len(published), len(names) + (platform == "android"))
+                self.assertEqual("packages/app-release.aab" in published, platform == "android")
+                report = json.loads((output / "reports/installer-inspection.json").read_text())
+                self.assertEqual([(item["file"], item["signing"], item["installation"]) for item in report],
+                                 [(name, ci.SIGNING[platform], "not_run") for name in names])
 
 
 if __name__ == "__main__":

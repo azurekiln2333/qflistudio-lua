@@ -17,6 +17,8 @@ import time
 import traceback
 import zipfile
 
+import ci_app_installers as installers
+import ci_payloads as payloads
 from inspect_lua_hap import CORE_ASSETS, REQUIRED_EXPORTS, core_source_binding, elf_info
 
 
@@ -162,7 +164,7 @@ def initialize(args):
                     "commit": FLUTTER_COMMIT, "engine": ENGINE_COMMIT,
                     "ohos_engine": OHOS_ENGINE_COMMIT,
                     "tooling_dependency_override": TOOLING_COMMIT},
-        "packages": [],
+        "packages": [], "installers": [],
     }
 
 
@@ -511,11 +513,18 @@ def archive_directory(directory, destination):
         archive.add(directory, arcname=directory.name)
 
 
+def receipt(destination):
+    return {"path": "packages/" + destination.name,
+            "bytes": destination.stat().st_size, "sha256": digest(destination)}
+
+
 def collect(args, manifest, core):
     reports = args.output / "reports"
     packages = args.output / "packages"
     if packages.exists():
         raise RuntimeError("Refusing to stage into an existing packages directory")
+    version = installers.app_version(ROOT / "pubspec.yaml")
+    manifest["application_version"] = f"{version['name']}+{version['build']}"
     inventories = []
     pending = []
     if args.platform == "android":
@@ -570,17 +579,34 @@ def collect(args, manifest, core):
             else:
                 destination = staging / source.name
                 shutil.copy2(source, destination)
-            receipts.append({"path": "packages/" + destination.name,
-                             "bytes": destination.stat().st_size, "sha256": digest(destination)})
+            receipts.append(receipt(destination))
+        created = []
+        if args.platform in installers.INSTALLER_PLATFORMS:
+            # Packaging tools work in a scratch directory that never becomes uploadable.
+            with tempfile.TemporaryDirectory(prefix="app-installer-", dir=args.output.parent,
+                                             ignore_cleanup_errors=True) as work:
+                created = installers.create(
+                    platform=args.platform, arch=args.arch, bundle=pending[0], staging=staging,
+                    reports=reports, work=Path(work), version=version, run=run, root=ROOT)
+            receipts += [receipt(staging / report["file"]) for report in created]
+        elif args.platform in ("android", "ohos"):
+            # The AAB is a store upload bundle. A device cannot install it directly.
+            created = [{"file": source.name, "format": source.suffix[1:],
+                        "verification": "package_inspected_installation_not_run",
+                        "signing": SIGNING[args.platform], "installation": "not_run"}
+                       for source in pending if source.suffix != ".aab"]
+        write_json(reports / "installer-inspection.json", created)
         # All outputs are complete before their final directory becomes uploadable.
         shutil.move(str(staging), packages)
     manifest["packages"] = receipts
+    manifest["installers"] = [{"path": "packages/" + report["file"], "format": report["format"],
+                               "verification": report["verification"]} for report in created]
     manifest["application_package"] = True
     manifest["verification"] = "release_compiled_and_package_inspected"
 
 
 def build(args, manifest):
-    if git_head(ROOT.parent / "qfli_studio_core") != CORE_COMMIT:
+    if git_head(ROOT.parent / "qflistudio-core") != CORE_COMMIT:
         raise RuntimeError("Core checkout differs from the pinned revision")
     if git_head(args.flutter_root) != FLUTTER_COMMIT:
         raise RuntimeError("Flutter checkout differs from the pinned revision")
@@ -613,6 +639,14 @@ def build(args, manifest):
                 "ohos": [["hap", *common, "--no-codesign", "--target-platform", "ohos-arm64"]]}
     for command in commands.get(args.platform, [[args.platform, *common]]):
         run([flutter(args), "build", *command], reports / f"build-{command[0]}.log", env=build_env)
+        if args.platform == "android" and command[0] == "apk":
+            # Preserve all APK ABI objects before Gradle starts the AAB variant.
+            manifest["intermediate_payloads"] = {"native": payloads.capture_app_native(
+                ROOT, args.platform, args.arch, manifest, phase="split_apk_complete_before_aab")}
+    # Preserve actual compiler outputs before installer scratch/install cleanup.
+    # A capture failure prevents application-package publication from this job.
+    manifest["intermediate_payloads"] = payloads.capture_app(
+        ROOT, args.platform, args.arch, manifest)
     collect(args, manifest, core)
     manifest["status"] = "passed"
 
@@ -621,6 +655,7 @@ def invalidate_packages(args, manifest):
     """Revoke package success for every failure, including late evidence errors."""
     manifest["status"] = "failed"
     manifest["packages"] = []
+    manifest["installers"] = []
     manifest["application_package"] = False
     manifest["verification"] = "failed_see_reports"
     (args.output / "SHA256SUMS").unlink(missing_ok=True)
@@ -643,7 +678,7 @@ def finalize(args, manifest):
                          (ROOT / "native/third_party/lua-5.4.8/doc/readme.html", "Lua-readme.html"),
                          (ROOT / "assets/runtime/TYPESCRIPT-LICENSE.txt", "TypeScript-LICENSE.txt"),
                          (ROOT / "assets/runtime/TYPESCRIPT-ThirdPartyNoticeText.txt", "TypeScript-ThirdPartyNotices.txt"),
-                         (ROOT.parent / "qfli_studio_core/LICENSE", "Core-LICENSE.txt")):
+                         (ROOT.parent / "qflistudio-core/LICENSE", "Core-LICENSE.txt")):
         if source.is_file():
             shutil.copy2(source, licenses / name)
 

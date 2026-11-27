@@ -39,9 +39,46 @@ Read when changing `.github/workflows/native.yml`, `tools/ci_native_build.py`, n
 - Good: each platform artifact identifies its exact commit, architecture and verification level.
 - Bad: upload a successful-looking archive from an old build tree after current tests fail.
 
-## 6. Tests Required
-Run actionlint, Python syntax checks, and a real host build/test/staging path when available. Verify generated hashes and failure manifests. For matrix or toolchain changes, observe an actual Actions run. Configuration review alone cannot establish a platform pass.
+## 6. Real compiler payloads and download verification
 
-## 7. Wrong vs Correct
+`tools/ci_payloads.py capture-native` runs after a successful native build. Pass
+its exact `--platform`, `--arch`, `--build-dir`, `--build-manifest` and
+`--output-dir`. Keep the existing nine library artifacts and add eleven
+`native-intermediate-<platform>-<arch>` artifacts: four desktop targets, three
+Android ABIs, two OHOS ABIs and two iOS targets (device and universal simulator).
+Capture only real project `.o`/`.obj` compiler files, not SDK/global cache trees.
+Require Lua and Script bridge objects for each target architecture. Universal
+simulator objects must establish both ARM64 and x86_64 coverage.
+
+Each payload has a tar archive, schema-1 manifest and SHA256SUMS. The manifest
+binds source/run, release mode, CMake identity/configuration log hash, relative
+file paths, byte counts, categories, ELF/COFF/Mach-O architectures and per-file
+hashes. Reject source symlink/reparse traversal, empty payloads, wrong targets,
+missing bridge units and duplicate members. The original build directories stay
+on the runner; no cleanup of local build output is implied.
+
+The dependent `verify-downloads` job downloads all twenty producer artifacts on
+an Actions runner. It verifies native library manifests/checksums, then streams
+the compiler tar members and checks actual size, hash, category, architecture and
+complete matrix coverage. It does not trust artifact names or manifest claims
+alone. `verification-native-downloads` and the job summary retain the result.
+Keep this evidence artifact outside the `native-*` producer download glob, so a
+rerun cannot re-ingest its previous report as a producer payload. Only report
+uploads use `overwrite: true`, allowing a later attempt to replace its old report.
+Stdlib helper tests check both workflows' report names against their producer
+download globs and require report replacement on rerun.
+Artifacts expire after 14 days. Final acceptance requires native, app and quality
+workflows passing on the same final SHA, including both download verifiers.
+
+## 7. Tests Required
+All builds, tests, lint, dependency installation, payload downloads and packaging
+run only in GitHub Actions. Never execute helpers locally as a validation shortcut.
+The quality workflow owns actionlint, syntax/helper tests with ordinary Python
+and `-S`, analysis and full native-backed Dart host acceptance. Native workflow
+host builds still run CTest and Script probes before library staging. Verify hashes,
+failure manifests and actual downstream bytes in Actions. Configuration review
+alone cannot establish a platform pass.
+
+## 8. Wrong vs Correct
 Wrong: claim native cloud builds remove local Flutter caches or produce installable apps.
 Correct: report native artifact evidence separately from local disk measurements and full application packaging.

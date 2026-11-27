@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/application-ci.md", "reason": "Application build, package inspection and failure boundary contracts"}
+{"file": ".trellis/spec/backend/native-ci.md", "reason": "Pinned inputs, evidence and artifact conventions shared by both workflows"}

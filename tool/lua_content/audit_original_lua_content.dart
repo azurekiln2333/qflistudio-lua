@@ -18,7 +18,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:qfli_lua/lua_toolchain.dart';
 
-const _defaultCoreContent = '../qfli_studio_core/assets/content';
+const _defaultCoreContent = '../qflistudio-core/assets/content';
 const _defaultReport =
     '.trellis/tasks/10-22-offline-ide-completeness/research/original-lua-audit.md';
 

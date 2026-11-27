@@ -20,7 +20,7 @@ void main() {
   Map<String, String> sources() => {
     for (final asset in scriptAcceptanceAssets.entries)
       asset.key: File(
-        '../qfli_studio_core/${asset.value.substring('packages/qfli_studio_core/'.length)}',
+        '../qflistudio-core/${asset.value.substring('packages/qfli_studio_core/'.length)}',
       ).readAsStringSync(),
   };
   Map<String, dynamic> decode(String source) =>
@@ -182,7 +182,7 @@ void main() {
       for (final asset in lua.luaAuditAssets.entries)
         asset.key: File(
           asset.value.startsWith('packages/qfli_studio_core/')
-              ? '../qfli_studio_core/${asset.value.substring('packages/qfli_studio_core/'.length)}'
+              ? '../qflistudio-core/${asset.value.substring('packages/qfli_studio_core/'.length)}'
               : asset.value,
         ).readAsStringSync(),
     });

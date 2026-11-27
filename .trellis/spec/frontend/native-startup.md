@@ -63,6 +63,8 @@ converts the fraction to the ArkUI progress bar's 0-through-100 scale.
 
 ## 6. Required Verification
 
+Run builds, tests, analysis and package inspection only in GitHub Actions, as required by root `AGENTS.md`. Device interaction requires separate authorization and is not implied by cloud success.
+
 - `test/startup_test.dart` calls the actual entry under the HarmonyOS platform
   override. Assert deferred engine frames, initial splash, progress fractions,
   home readiness before release, and home after release.

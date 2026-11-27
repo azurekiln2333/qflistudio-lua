@@ -4,6 +4,8 @@
 
 Read when changing .github/workflows/apps.yml, tools/ci_app_build.py, application
 packaging or the pinned Flutter/core inputs. Native library CI remains separate.
+All validation, dependency installation, compilation, packaging and payload downloads
+run only in GitHub Actions. Local source inspection/editing is not CI evidence.
 
 The helper accepts init, setup-flutter, setup-ohos, build and finalize commands.
 QFLI_PLATFORM and QFLI_ARCH identify the job. Every build uses lib/main.dart.
@@ -20,7 +22,8 @@ RUNNER_TEMP. Finalize receives the job result, including setup/test failures.
 
 ## Source and toolchain identity
 
-Checkout the app and qfli_studio_core as sibling directories. Pin core to
+Checkout the app and `qflistudio-core` as sibling directories. Keep the Dart package
+identifier `qfli_studio_core`. Pin core to
 573d1b6eecf1c2b392ad753264a5a09f62f8335e. Do not use unrelated local core changes.
 Use Flutter-OH tag 3.41.9+ohos-1.0.2 at
 62357a93d653bf844f730bb1f4b7cc9e2139d14e, Dart 3.11.5. Verify framework/engine
@@ -73,6 +76,57 @@ Uploads expire after 14 days. A workflow does not automatically create a Release
 Android artifacts use existing testing keys. iOS and OHOS are unsigned. macOS
 uses ad-hoc signing without notarization. Do not call these store-ready releases.
 
+## Installer contract
+
+Retain existing tar archives, Android three APKs/AAB, OHOS HAP and Web bundle.
+`ci_app_installers.py` adds Windows `qfliscript-windows-x86_64-setup.exe`, Linux
+`qfliscript-linux-x86_64.deb`/`.rpm`, macOS `qfliscript-macos-<arch>.dmg` for both
+architectures and `qfliscript-ios-arm64-unsigned.ipa`. Version comes from pubspec.
+Windows silently installs in a runner-owned current-user directory, compares the
+bundle and added CRT bytes, then uninstalls. DEB is extracted, compared, installed
+through apt on the runner, compared and removed. RPM metadata and compressed
+payload are both read back (`rpm2cpio | cpio` with pipefail); extracted hashes,
+links and executable modes must match. RPM installation is not run. DMGs are
+verified, mounted read-only, compared and code-signature checked, then detached.
+IPA ZIP CRC, Unix modes, symlink targets and payload hashes must match the app.
+Every report states installation/signing limits in `reports/installer-inspection.json`.
+Manifest `installers` lists installer paths and verification states. AAB is a store
+upload bundle, not a device installer. Web has no installer. Any installer failure
+withholds the entire job's package set and finalization clears success receipts.
+
+## Actual intermediate payloads and downstream verification
+
+`ci_payloads.py` owns the schema and target matrix. Application builds capture
+native `.o`/`.obj` files from project CMake/Xcode build directories and Flutter
+compiler outputs from `.dart_tool/flutter_build`, never whole build trees or SDKs.
+Each non-Web job requires Lua and Script bridge objects for every requested ABI.
+Android captures split-APK objects before the AAB build can replace variant trees.
+Capture finishes before installer work and `collect()` publication. Desktop and
+Web require real Flutter compiler outputs too; a manifest alone is insufficient.
+Non-Web Flutter payloads require AOT architecture union equal to the target ABI
+set; kernel files cannot bypass this gate. Web contains actual JS/Wasm output and
+has no native payload because native execution is disabled.
+
+Artifacts are `app-native-<platform>-<arch>` (seven) and
+`app-flutter-<platform>-<arch>` (eight). Each contains `payload.tar.gz`, schema-1
+`manifest.json` and `SHA256SUMS`. Receipts bind source SHA, run, release mode,
+toolchain, relative file names, category, target-header architecture, byte count,
+per-file hash and archive hash. Reject every symlink/reparse ancestor of captured
+files, unexpected categories, empty files and incomplete bridge/AOT coverage.
+
+The dependent `verify-downloads` job downloads all 23 producer artifacts on a
+runner. It checks exact matrix/file sets, package names, successful app manifests,
+installer evidence, archive integrity/magic and all hashes. It streams each
+intermediate tar member and independently checks actual bytes, size, category and
+ELF/PE/COFF/Mach-O target identity; duplicate/nonregular members fail. PE32+
+linked AOT images are accepted, but linked images disguised as objects fail.
+Its JSON and step summary retain observed architecture coverage and producer
+signing/read-back
+reports. Downstream installation is `not_run`; do not confuse package byte checks
+with reinstalling each platform installer. `apps-download-verification` retains
+this report outside the `app-*` download glob and allows report overwrite on rerun.
+Same-SHA app, native and quality workflow success is final acceptance.
+
 The Windows checkout can convert LICENSE to CRLF. Checksums must match the actual
 packaged bytes; compare normalized text when confirming license equivalence to
 the Git blob. Do not claim cross-platform license hashes are identical.
@@ -97,9 +151,13 @@ the Git blob. Do not claim cross-platform license hashes are identical.
 
 ## Validation
 
-Run actionlint, Python syntax and tools/test_ci_app_build.py for helper changes.
-Run scoped Chinese lint for documentation. Every new toolchain/matrix change
-requires an actual Actions run; static checks alone cannot establish a pass.
+Run actionlint, Python syntax and helper tests only in Actions. Apps runs
+`python [-S] -m unittest discover -s tools -p 'test_ci_*.py'` on every app runner.
+The separate quality workflow owns scoped Chinese lint, analysis, full Linux and
+Windows native-backed Dart VM suites, explicit full-content/Script opt-ins,
+Chrome-only browser tests and fresh-clone Trellis closure. It must prove default
+bridge loaders work and retain execution/skip counts. Every toolchain/matrix
+change requires an actual Actions run; static checks cannot establish a pass.
 Web additionally requires model/widget tests and actual Chrome storage tests.
 The helper regression suite must assert refusal preserves existing bytes, failure
 invalidates current packages and metadata, and source-browser evidence does not

@@ -8,7 +8,8 @@ import 'package:qfli_lua/lua_toolchain.dart';
 /// through the bundled Lua 5.4.8 runtime and compares stdout with the
 /// declared output. Writes nothing into product assets.
 Future<void> main(List<String> args) async {
-  final core = args.isNotEmpty ? args[0] : r'D:/MyNewProjects/qfli_studio_core';
+  // Historical audit source. Execute only in GitHub Actions.
+  final core = args.isNotEmpty ? args[0] : '../qflistudio-core';
   final tutorials =
       jsonDecode(
             await File(

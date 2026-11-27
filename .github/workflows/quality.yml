@@ -1,0 +1,197 @@
+name: Source quality
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'ci/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    name: Fresh clone / Python / workflow and prose lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: qfli_lua
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out complete application history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qfli_lua
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the pinned portable sibling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: azurekiln2333/qflistudio-core
+          ref: 573d1b6eecf1c2b392ad753264a5a09f62f8335e
+          path: qflistudio-core
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Check tracked source inventory and Python syntax
+        run: python -B tools/ci_source_checks.py source
+      - name: Verify portable Trellis closure without optional site packages
+        run: |
+          python -B tools/check_clone_portability.py
+          python -B -S tools/check_clone_portability.py
+      - name: Test every CI helper with and without site packages
+        run: python -B tools/ci_source_checks.py helpers
+      - name: Check controlled Chinese and its regression suite
+        run: python -B tools/ci_source_checks.py chinese
+      - name: Install the pinned workflow linter on the runner
+        run: |
+          GOBIN="$RUNNER_TEMP/quality-bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Lint every workflow
+        run: '"$RUNNER_TEMP/quality-bin/actionlint" -color -shellcheck= -pyflakes='
+      - name: Record source job result
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: python -B tools/ci_source_checks.py finish --job-status "$JOB_STATUS"
+      - name: Upload source-quality evidence only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quality-source
+          path: qfli_lua/build/quality/
+          if-no-files-found: error
+          retention-days: 14
+
+  host:
+    name: Native-backed Dart / ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux, runner: ubuntu-24.04}
+          - {platform: windows, runner: windows-2025}
+    defaults:
+      run:
+        shell: bash
+        working-directory: qfli_lua
+    env:
+      QFLI_PLATFORM: ${{ matrix.platform }}
+      QFLI_ARCH: x86_64
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      FLUTTER_STORAGE_BASE_URL: https://storage.googleapis.com
+      FLUTTER_OHOS_STORAGE_BASE_URL: https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com
+      PUB_HOSTED_URL: https://pub.dev
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Check out application source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: qfli_lua
+          persist-credentials: false
+      - name: Check out the pinned portable sibling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: azurekiln2333/qflistudio-core
+          ref: 573d1b6eecf1c2b392ad753264a5a09f62f8335e
+          path: qflistudio-core
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Test every Python CI helper on this host in both modes
+        run: python -B tools/ci_source_checks.py helpers
+      - name: Install Linux host build tools
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev
+      - name: Provision the modern Windows native compiler
+        if: matrix.platform == 'windows'
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+      - name: Build and test the actual Linux runtimes
+        if: matrix.platform == 'linux'
+        run: |
+          python -B tools/ci_native_build.py build \
+            --platform linux --arch x86_64 \
+            --build-dir native/build/linux \
+            --output-dir build/quality/native-linux
+      - name: Build and test the actual Windows runtimes
+        if: matrix.platform == 'windows'
+        shell: msys2 {0}
+        run: |
+          python -B tools/ci_native_build.py build \
+            --platform windows --arch x86_64 \
+            --build-dir native/build/windows \
+            --output-dir build/quality/native-windows \
+            -- -DCMAKE_C_COMPILER=gcc '-DCMAKE_SHARED_LINKER_FLAGS=-static -static-libgcc'
+      - name: Initialize isolated SDK bootstrap evidence
+        run: python -B tools/ci_app_build.py init
+      - name: Bootstrap the existing pinned Flutter-OH SDK
+        run: python -B tools/ci_app_build.py setup-flutter
+      - name: Resolve the portable application dependencies
+        run: python -B tools/ci_source_checks.py prepare
+      - name: Analyze the complete application sources
+        run: python -B tools/ci_source_checks.py analyze
+      - name: Require real explicit and default runtime execution
+        run: python -B tools/ci_source_checks.py smoke
+      - name: Run all VM tests with complete Lua and Script opt-ins
+        run: python -B tools/ci_source_checks.py vm
+      - name: Run actual Chrome persistence tests
+        if: matrix.platform == 'linux'
+        run: python -B tools/ci_source_checks.py browser
+      - name: Execute complete authored content and retain the historical diagnostic
+        if: matrix.platform == 'linux'
+        run: python -B tools/ci_source_checks.py content
+      - name: Record host job result
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: python -B tools/ci_source_checks.py finish --job-status "$JOB_STATUS"
+      - name: Upload test reports, not application or SDK payloads
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quality-${{ matrix.platform }}-x86_64
+          path: |
+            qfli_lua/build/quality/reports/
+            qfli_lua/build/quality/native-${{ matrix.platform }}/reports/
+            qfli_lua/build/quality/native-${{ matrix.platform }}/manifest.json
+            qfli_lua/build/app-artifacts/app-${{ matrix.platform }}-x86_64/reports/
+            qfli_lua/build/app-artifacts/app-${{ matrix.platform }}-x86_64/manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
+  acceptance:
+    name: Quality acceptance for this SHA
+    if: always()
+    needs: [source, host]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require both source and native-backed host gates
+        env:
+          SOURCE_RESULT: ${{ needs.source.result }}
+          HOST_RESULT: ${{ needs.host.result }}
+        run: |
+          test "$SOURCE_RESULT" = success
+          test "$HOST_RESULT" = success
+          printf 'Source quality passed for %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

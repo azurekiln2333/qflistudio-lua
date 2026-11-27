@@ -12,17 +12,18 @@ iOS 和 macOS 專案已接入 Lua 與 Script 橋接原始碼。
 預設 MSVC 建置不編譯 Script 橋接庫。
 Shell 不是內建引擎。它使用系統 shell。
 
-本倉庫是獨立的 Git 倉庫。請把 `qfli_studio_core` 放在同一層目錄。
+本倉庫是獨立的 Git 倉庫。
+請把 `qflistudio-core` 放在同層目錄。
 
 ```text
 上層目錄/
-  qfli_studio_core/
+  qflistudio-core/
   qfli_lua/
 ```
 
-在本目錄執行 `flutter pub get`。
-接著執行 `flutter run` 部署到目標裝置。
-共用編輯器補丁來自 `../qfli_studio_core/vendor/re_editor`。
+相依套件只在 GitHub Actions 安裝。
+建置與檢查只在 GitHub Actions 執行。
+共用編輯器來自 `../qflistudio-core/vendor/re_editor`。
 
 ## 目前功能
 
@@ -97,7 +98,11 @@ Lua 與 QuickJS 預設限時 10 秒。
 
 ## 建置與檢查
 
-請使用支援 HarmonyOS 的 Flutter SDK。
+以下命令只供 GitHub Actions 使用。
+禁止在本機建置、測試或執行 lint。
+禁止在本機安裝相依套件或驗證產物。
+入口見 `AGENTS.md` 的雲端規則。
+雲端使用支援 HarmonyOS 的 Flutter SDK。
 請保持 SDK 路徑與 `ohos/local.properties` 一致。
 先取得相依套件。
 

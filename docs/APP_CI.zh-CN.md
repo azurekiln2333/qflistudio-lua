@@ -1,136 +1,215 @@
 # GitHub 应用构建
 
-`Full applications` 工作流构建完整应用。
+`Full applications` 构建完整应用。
 所有平台使用 `lib/main.dart`。
-`Native libraries` 工作流单独构建运行库。
+`Native libraries` 单独构建运行库。
+`Source quality` 运行源码质量检查。
+本地只允许读取和编辑源码。
+构建、测试、lint 和下载验证只在 Actions 运行。
+本次迁移不授权删除本地产物。
 
-## 已验证的云构建
+## 验证状态
 
-验证日期：2026 年 11 月 17 日。
-源码提交：`6cb5aa99ddef523678d7bd996a237347e40295ca`。
-[应用构建 43954515357](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357) 的八个任务均通过。
-构建覆盖七个平台和两种 macOS 架构。
-[运行库构建 43954515341](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515341) 的九个任务均通过。
-Web 的 Chrome 保存恢复测试已通过。
-两种 macOS 包均通过深度签名检查。
-应用启动与设备运行尚未验证。
+历史基线日期为 2026 年 11 月 17 日。
+基线提交为 `2edc9b0417775374af2b60d3f22bc34c08bc5c47`。
+应用运行编号为 `44010859843`。
+该运行的八个构建任务均通过。
+运行库运行编号为 `44010859861`。
+该运行的九个构建任务均通过。
+这些历史运行早于新增安装包代码。
+历史结果不能证明本次改动通过。
 
-下表链接直接打开本轮 Artifact。
-大小为 GitHub 下载包大小，单位为 MB。
+最终验收要求三个工作流使用同一提交。
+应用和运行库还须通过下载验证任务。
+请从 Actions 摘要读取实际提交和运行编号。
+摘要列出文件数、字节数、架构和哈希。
+验收报告也保存在验证 Artifact 中。
+修改提交后必须重新验证。
 
-| 平台 | 下载 | 大小 |
-| --- | --- | ---: |
-| Windows x64 | [app-windows-x86_64](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357/artifacts/14269159182) | 27.1 |
-| Linux x64 | [app-linux-x86_64](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357/artifacts/14271051428) | 30.6 |
-| macOS ARM64 | [app-macos-arm64](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357/artifacts/14274457499) | 16.3 |
-| macOS x64 | [app-macos-x86_64](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357/artifacts/14271333403) | 17.2 |
-| Android | [app-android-universal](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357/artifacts/14271492382) | 147.4 |
-| iOS ARM64 | [app-ios-arm64](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357/artifacts/14272474877) | 14.5 |
-| OHOS ARM64 | [app-ohos-arm64-v8a](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357/artifacts/14272011720) | 52.9 |
-| Web | [app-web-browser](https://github.com/azurekiln2333/qflistudio-lua/actions/runs/43954515357/artifacts/14272541093) | 16.4 |
+## 应用包
 
-本轮 Artifact 于北京时间 2026 年 12 月 1 日过期。
-过期时间约为当天 04:56 至 05:41。
-下载后请保留 `SHA256SUMS` 与 `manifest.json`。
-
-## 构建产物
-
-| Artifact | 内容 | 使用限制 |
-| --- | --- | --- |
-| `app-windows-x86_64` | 完整 Windows 目录压缩包 | EXE 未签名 |
-| `app-linux-x86_64` | 完整 Linux bundle 压缩包 | 依赖系统 GTK3 |
-| `app-macos-arm64` | ARM64 `.app` 压缩包 | 临时签名，未公证 |
-| `app-macos-x86_64` | x64 `.app` 压缩包 | 临时签名，未公证 |
-| `app-android-universal` | 三种 ABI 的 APK，以及 AAB | 使用测试签名 |
-| `app-ios-arm64` | iPhoneOS `Runner.app` 压缩包 | 安装前必须签名 |
-| `app-ohos-arm64-v8a` | ARM64 HAP | 安装前必须签名 |
-| `app-web-browser` | 完整 Web 目录压缩包 | 支持编辑保存，禁用 native 运行 |
+| 平台 | 保留的应用包 | 新增安装包 | 签名限制 |
+| --- | --- | --- | --- |
+| Windows x64 | 完整目录 `.tar.gz` | `qfliscript-windows-x86_64-setup.exe` | 未签名 |
+| Linux x64 | 完整 bundle `.tar.gz` | `qfliscript-linux-x86_64.deb`、`.rpm` | 依赖系统 GTK3 |
+| macOS ARM64 | 完整 `.app.tar.gz` | `qfliscript-macos-arm64.dmg` | 临时签名，未公证 |
+| macOS x64 | 完整 `.app.tar.gz` | `qfliscript-macos-x86_64.dmg` | 临时签名，未公证 |
+| Android | 三个 APK 和一个 AAB | 保留 APK | 测试签名 |
+| iOS ARM64 | 完整 `Runner.app.tar.gz` | `qfliscript-ios-arm64-unsigned.ipa` | 安装前必须签名 |
+| OHOS ARM64 | 完整 HAP | 保留 HAP | 安装前必须签名 |
+| Web | 完整 Web `.tar.gz` | 不适用 | 禁用 native 运行 |
 
 Android APK 覆盖 ARM64、ARMv7 和 x64。
-桌面压缩包包含运行库、Flutter 引擎和资源。
-请解压整个目录后启动应用。
-Apple 压缩包保留文件权限与符号链接。
-macOS 包通过深度签名检查后上传。
-Web 目录需要通过 HTTP 服务访问。
+AAB 用于商店上传，不能直接安装。
+Apple 压缩包保留权限和符号链接。
+桌面包包含运行库、Flutter 引擎和资源。
+Web 包需要通过 HTTP 服务访问。
+这些包不代表商店发布资格。
+设备启动验收仍单独记录。
 
+## 安装包读回
+
+Windows 使用 Inno Setup。
+云端使用当前用户权限静默安装。
+脚本比较安装文件与应用 bundle。
+脚本同时比较新增 VC runtime 文件。
+比较通过后，脚本卸载测试应用。
+
+Linux 同时生成 DEB 和 RPM。
+脚本检查包身份、依赖、属主和权限。
+脚本解压成品包。
+脚本比较文件哈希。
+RPM 通过 `rpm2cpio` 和 `cpio` 解压。
+RPM 不运行安装测试。
+DEB 在 Ubuntu runner 上通过 apt 安装。
+脚本比较安装目录。
+脚本卸载 DEB。
+该结果不能证明其他发行版可运行。
+
+macOS 为两种架构分别生成 DMG。
+脚本检查镜像。
+脚本以只读方式挂载镜像。
+脚本比较挂载后的应用文件。
+脚本检查应用签名。
+脚本卸载镜像。
+DMG 本身未签名，也未公证。
+
+iOS IPA 保留 `Payload/Runner.app` 布局。
+脚本检查 ZIP 完整性、文件哈希和权限。
+脚本同时检查符号链接目标。
+该 IPA 未签名，不能直接用于设备验收。
+
+任何安装包检查失败都会阻止整组包发布。
+`installer-inspection.json` 记录读回结果。
+`installation` 记录实际安装范围。
+`signing` 记录签名限制。
+下游检查不会重新安装全部平台的包。
+
+## 真实中间产物
+
+每个平台单独上传编译 payload。
+脚本不上传整个 SDK 或全局缓存。
+脚本在安装包处理前保存编译文件。
+Android 在 AAB 构建前保存 APK 各 ABI 对象。
+
+| Artifact 模式 | 数量 | 内容 |
+| --- | ---: | --- |
+| `app-native-<platform>-<arch>` | 7 | 项目 Lua、Script 的真实对象文件 |
+| `app-flutter-<platform>-<arch>` | 8 | Dart kernel、AOT 或 Web 编译文件 |
+| `native-intermediate-<platform>-<arch>` | 11 | 独立运行库构建的真实对象文件 |
+
+Web 不生成 native payload。
+Web payload 必须包含实际 JS 或 Wasm。
+桌面也必须包含实际 Flutter 编译文件。
+非 Web AOT 必须覆盖全部目标架构。
+只有 kernel 文件不能通过架构检查。
+native payload 必须包含两种 bridge 对象。
+OHOS 两种 ABI 分别上传中间产物。
+iOS 设备与双架构模拟器分别上传。
+
+每个 payload 包含以下文件：
+
+- `payload.tar.gz`：实际编译文件。
+- `manifest.json`：来源、类别和逐文件收据。
+- `SHA256SUMS`：清单与压缩包哈希。
+
+清单记录源码提交、运行编号和工具链。
+清单同时记录架构、字节数和 SHA-256。
+捕获脚本拒绝符号链接和 reparse 路径。
+空文件、缺失 bridge 或错误架构都会失败。
+实际输出路径仍以本轮云端证据为准。
+缺失编译文件时不得伪造 payload。
+
+## 云端下载验证
+
+构建成功后，下游任务重新下载 Artifact。
+所有下载都留在 Actions runner。
+应用工作流检查 23 个生产 Artifact。
+运行库工作流检查 20 个生产 Artifact。
+验证器比较完整的目标集合和文件集合。
+验证器检查应用包名称、状态和收据。
+验证器读取包格式。
+验证器检查压缩包完整性。
+验证器逐个读取中间产物文件。
+验证器重新计算字节数与 SHA-256。
+验证器检查 ELF、PE、COFF 和 Mach-O 架构。
+重复 tar 成员和非普通文件都会失败。
+
+验证报告名称如下：
+
+- `apps-download-verification`
+- `verification-native-downloads`
+
+native 验证报告名称不匹配 `native-*`。
+重跑下载任务不会将报告当作生产 Artifact。
+两份报告允许覆盖前次报告。
+生产 Artifact 的上传规则保持不变。
+报告区分 producer 安装验证与下游字节检查。
+报告不声称下游重新安装过应用。
+Artifact 名称或旧绿灯不能代替内容验证。
+
+## 应用 Artifact 布局
+
+原有八个 `app-<platform>-<arch>` 保持可用。
 每个 Artifact 包含以下内容：
 
-- `packages/`：通过包检查的应用产物。
-- `reports/`：构建日志、依赖锁文件和包检查报告。
-- `manifest.json`：源码版本、工具链和验证状态。
+- `packages/`：通过检查的应用包和安装包。
+- `reports/`：日志、锁文件和读回报告。
+- `manifest.json`：源码、工具链和验证状态。
 - `licenses/`：项目及第三方许可证。
-- `SHA256SUMS`：文件检查值。
+- `SHA256SUMS`：实际上传文件的哈希。
 
-构建失败时，Artifact 仅用于查看失败证据。
-请先检查 `manifest.json` 的 `status`。
-`passed` 表示构建与包检查通过。
-该状态不代表设备启动或浏览器验收通过。
-设备与浏览器测试状态单独记录。
+失败 Artifact 只用于诊断。
+请先检查清单中的 `status`。
+`passed` 表示编译与包检查通过。
+该状态不代表设备或 GUI 验收通过。
 `browser_tests` 记录源码级 Chrome 测试。
-`release_bundle_browser_tests` 记录发布包测试。
-源码测试通过不代表发布包验收通过。
+`release_bundle_browser_tests` 单独记录发布包测试。
+源码浏览器测试不能代替发布包验收。
 
-## 下载位置
+## 云端命令映射
 
-1. 打开 GitHub 仓库的 **Actions**。
-2. 选择 **Full applications**。
-3. 打开目标构建记录。
-4. 在 **Artifacts** 区下载对应平台。
-5. 解压 Artifact，再解压 `packages/` 内的应用包。
+| 位置 | 云端职责 |
+| --- | --- |
+| `apps.yml` 的构建任务 | Python 普通及 `-S` helper 测试、完整应用构建和安装包读回 |
+| `apps.yml` 的下载任务 | 应用包、native payload 和 Flutter payload 下载验证 |
+| `native.yml` 的构建任务 | CTest、Script probes、跨平台运行库与对象文件 |
+| `native.yml` 的下载任务 | 运行库及对象文件下载验证 |
+| `quality.yml` | lint、analyze、完整 VM 测试、Chrome 和克隆检查 |
 
-下载需要登录 GitHub。
-工作流保留 Artifact 14 天。
-过期后可重新运行工作流。
-构建不会自动发布 GitHub Release。
+Linux 和 Windows 质量任务先编译两种 bridge。
+runner 固定目录支持默认库加载器。
+任务传入 `QFLI_LUA_LIBRARY` 与 `QFLI_SCRIPT_LIBRARY`。
+任务传入 `QFLI_LUA_TEST_LIBRARY`。
+任务启用 `LUA_CONTENT_FULL=1`。
+任务启用 `SCRIPT_FULL_ACCEPTANCE=true`。
+bridge 缺失必须直接失败。
+质量报告保留实际运行数与跳过证据。
+具体 CLI 由 `quality.yml` 和质量 helper 定义。
+设备专用检查仍不得冒称通过。
 
-## 固定构建输入
+## 固定输入与保留时间
 
-共享内核仓库：`azurekiln2333/qflistudio-core`。
-固定提交：`573d1b6eecf1c2b392ad753264a5a09f62f8335e`。
-CI 在应用目录旁检出该提交。
-本地内核目录的未提交改动不参与云构建。
-
-Flutter-OH 版本：`3.41.9+ohos-1.0.2`。
-固定提交：`62357a93d653bf844f730bb1f4b7cc9e2139d14e`。
-Dart 版本：`3.11.5`。
-工具链的两个 Git 依赖也固定到提交。
-实际解析结果保存在锁文件中。
-CI 不使用本地修改过的 Flutter SDK。
+共享核心目录统一为 `../qflistudio-core`。
+Dart 包名仍为 `qfli_studio_core`。
+共享核心提交保持不变。
+固定值为 `573d1b6eecf1c2b392ad753264a5a09f62f8335e`。
+Flutter-OH 版本为 `3.41.9+ohos-1.0.2`。
+Flutter 提交为 `62357a93d653bf844f730bb1f4b7cc9e2139d14e`。
+Dart 版本为 `3.11.5`。
+CI 保留实际解析出的锁文件。
 
 OHOS 使用 API26 完整命令行工具包。
-Flutter HAR 的自动填充接口要求 API26。
-云端配置使用工具包内置的编译 SDK。
-脚本删除云端配置中的 `compileSdkVersion`。
-目标 API 保持为 24。
-兼容 API 保持为 18。
-工具包来自 `ErBWs/ohos-sdk` 的第三方镜像。
-下载版本为 `26.0.0.821`。
-脚本检查固定 SHA256 后解压。
-脚本检查 SDK 元数据中的 API 版本。
-该检查确认下载内容，不能证明上游来源。
-CI 只在干净的云端检出中删除签名配置。
-本地证书与密码不上传。
+目标 API 保持 24，兼容 API 保持 18。
+镜像版本为 `26.0.0.821`。
+脚本检查固定 SHA-256 和 SDK 元数据。
+这些检查不能证明第三方镜像的上游来源。
+云端仅在干净检出中处理签名配置。
+本地证书和密码不得上传。
 
-## 本地空间
-
-云构建将 SDK、缓存和中间文件放在 runner。
-只下载目标应用包即可减少本地构建需求。
-已有本地缓存不会自动删除。
-本地 `build/` 可能还包含可用安装包和报告。
-删除前应确认其中内容。
-
-2026 年 11 月 17 日的本地统计：
-
-| 目录 | 大小 | 内容 |
-| --- | ---: | --- |
-| `build/` | 2558.93 MiB | 应用产物、中间文件和报告 |
-| `.dart_tool/` | 1049.70 MiB | Dart 与 Flutter 工具缓存 |
-| `ohos/entry/build/` | 566.79 MiB | OHOS 构建产物与中间文件 |
-| `native/build/` | 17.66 MiB | 原生库构建文件 |
-
-仅迁移 native 构建，节省的空间有限。
-完整云构建可减少后续本地构建需求。
-上述目录不全是无用临时文件。
-本次仅删除核验下载的 13 个副本。
-这些副本共约 339 MiB。
-已有本地构建缓存保持原样。
+Artifact 保留 14 天。
+请读取对应运行的实际过期时间。
+工作流不会自动发布 GitHub Release。
+最终运行编号和哈希通过 Actions 与 Herdr 交接。
+旧缓存和本地包保持原样。
+清理需要另行批准具体路径。

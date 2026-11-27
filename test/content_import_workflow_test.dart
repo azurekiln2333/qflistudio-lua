@@ -67,7 +67,7 @@ void main() {
         (
           'packages/qfli_studio_core/RobotoMono',
           File(
-            '../qfli_studio_core/assets/fonts/roboto_mono/static/RobotoMono-Regular.ttf',
+            '../qflistudio-core/assets/fonts/roboto_mono/static/RobotoMono-Regular.ttf',
           ),
         ),
         (

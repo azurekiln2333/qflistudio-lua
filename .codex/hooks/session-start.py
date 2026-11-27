@@ -126,7 +126,7 @@ def configure_project_encoding(project_dir: Path) -> None:
 
 
 def _has_curated_jsonl_entry(jsonl_path: Path) -> bool:
-    """Return True iff jsonl has at least one row with a ``file`` field.
+    """Return True iff jsonl has a ``file`` or legacy ``path`` entry.
 
     A newly created jsonl is empty, and older tasks may still carry a
     ``{"_example": ...}`` placeholder row (no ``file`` key) — neither is
@@ -142,7 +142,7 @@ def _has_curated_jsonl_entry(jsonl_path: Path) -> bool:
                 row = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if isinstance(row, dict) and row.get("file"):
+            if isinstance(row, dict) and (row.get("file") or row.get("path")):
                 return True
     except (OSError, UnicodeDecodeError):
         return False

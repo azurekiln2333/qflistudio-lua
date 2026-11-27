@@ -14,17 +14,17 @@ The default MSVC build does not compile the Script bridge.
 Shell requires an available system shell.
 
 This repository is a standalone Git repository.
-Check out `qfli_studio_core` as a sibling directory.
+Check out `qflistudio-core` as a sibling directory.
 
 ```text
 parent/
-  qfli_studio_core/
+  qflistudio-core/
   qfli_lua/
 ```
 
-Run `flutter pub get` in the repository root.
-Then run `flutter run` to deploy to the target device.
-The shared editor patch comes from `../qfli_studio_core/vendor/re_editor`.
+GitHub Actions resolves dependencies and runs validation.
+Use the application workflows for builds and package checks.
+The shared editor patch comes from `../qflistudio-core/vendor/re_editor`.
 
 ## Current features
 
@@ -106,8 +106,11 @@ Object contents are unavailable.
 
 ## Build and checks
 
-Use the Flutter SDK with HarmonyOS support for this checkout.
-Keep its path consistent with `ohos/local.properties`.
+The commands below describe runner operations only, not local instructions.
+Builds, tests, lint, dependency installation, generation, packaging and artifact inspection run only in GitHub Actions.
+The root `AGENTS.md` policy overrides historical local-check instructions.
+GitHub Actions runs the Flutter SDK with HarmonyOS support for this checkout.
+Keep the runner SDK path consistent with its generated `ohos/local.properties`.
 Fetch the dependencies first.
 
 ```text

@@ -1,5 +1,7 @@
 # Lua Toolchain Contract
 
+> Execution policy: root `AGENTS.md` overrides the historical host commands below. Run builds, tests, analysis, dependency installation and package/ABI inspection only in GitHub Actions. Keep device acceptance separately unverified until explicitly authorized.
+
 ## Scope / Trigger
 
 Read this before changing the native bridge, Dart FFI, runtime packaging, or

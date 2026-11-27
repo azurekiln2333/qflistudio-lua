@@ -20,4 +20,66 @@ Managed by Trellis. Edits outside this block are preserved; edits inside may be 
 
 <!-- TRELLIS:END -->
 
-改写中文技术文本时套用受控中文规则：一句一动作、主动语态、一词一义（同一概念全篇同一个词）、不用分号连接动作、句长（指令 ≤ 25 字、说明 ≤ 40 字）、去掉虚动词（进行 / 加以 + 名词）、套话（需要注意的是、在一定程度上）、营销形容词（无缝、强大、赋能、闭环）与含糊词（若干、一些、相关）； 不得改动情态（可能 / 也许）：置信度是内容。机械首查用 python <repo>/scripts/ste-lint-zh.py <文件>。
+# QFLI product workspace rules
+
+These rules apply to every agent and every repository under this directory.
+The user requires all builds and tests to run on GitHub-hosted runners.
+
+- Do not run local builds, tests, benchmarks, emulators, or native compilation.
+- Do not run dependency installation, SDK installation, or dependency restore.
+- Do not download build artifacts, installers, SDKs, or build caches to this workspace.
+- Do not run Flutter, Dart, Gradle, CMake, Ninja, Xcode, Hvigor, or package-manager commands that generate output.
+- Read and edit source locally. Inspect Git metadata and text without creating build or test outputs.
+- Run validation through the repository's GitHub Actions workflows. Read results through GitHub API or log output.
+- Keep artifacts on GitHub. Record immutable source revisions, run IDs, job conclusions, checksums, and signing limitations in Trellis.
+- Keep durable Trellis tasks, specs, research, journals, and project instructions in version control. Keep local runtime/session state and secrets ignored.
+- Use GitHub as the sole remote for migrated clones. Check both fetch and push URLs.
+- Preserve another agent's work. Coordinate repository ownership and handoff through Herdr.
+- Do not delete shared WSL distributions or old source workspaces without the owning coordinators' preservation decision.
+- Folder names follow GitHub repository names. Shared core is `qflistudio-core`; its Dart package name remains `qfli_studio_core`.
+
+Each repository must also commit these restrictions in its own AGENTS.md or project policy so fresh clones on another PC retain the rules. This parent file is a convenience copy, not a substitute for versioned repository policy.
+
+Initial coordinated writer: SQL coordinator, Herdr w62:p1, 2026-11-26.
+
+## Lua repository additions
+
+Use the sibling checkout path `../qflistudio-core` for operational files and manifests.
+Keep the Dart package identifier `qfli_studio_core` and the pinned core revision unchanged.
+Do not edit a sibling repository implicitly.
+The reviewed inputs are listed in `.trellis/portable-files.json`.
+The seven historical sessions are summarized in `.trellis/project-progress.json`.
+Keep original journals, runtime state, secrets, private OHOS configuration, scratch files and protected recovery material local.
+Keep unfinished tasks unfinished.
+Follow the current migration directive in `.trellis/tasks/11-26-github-cloud-migration/research/directive-20261127.md`.
+Agents must not run `git push`; publication uses the coordinator's orchestrator gate.
+Both final checkouts must be genuinely clean, with no private status exceptions.
+Require the destination Codex acknowledgment before declaring the handoff complete.
+
+## Cloud-only execution policy
+
+This repository adds the following restrictions to the parent policy. They apply to every local checkout and override generic skill, agent, workflow, spec and historical task instructions that request local validation.
+
+- Do not run local lint, format checks, type checks, static analysis, code generation, packaging, signing or artifact validation. Do not download or unpack CI payloads locally.
+- Do not execute project helpers in a purportedly harmless mode to bypass this rule. This includes Python `-S` passes, Chinese lint, smoke probes, native/compiler checks, browser runs and fresh-clone checks. Configure and run them only in GitHub Actions.
+- Local source reading, text search, read-only Git inspection, source/document editing and coordination are allowed. Trellis context and lifecycle operations are allowed only for task bookkeeping. Approval to edit does not authorize staging, commits, pushes or destructive operations.
+- Use the Actions run for the exact candidate commit as validation evidence. An older green run, an artifact name or a local source review is not a new pass. Report checks as pending until that run completes.
+- Never treat ignored paths as disposable. Preserve private OHOS configuration, scratch originals, journals, runtime pointers and the protected patch/snapshot hold list. Do not clean, restore, stash or delete without a separate explicit scope approval.
+
+## Controlled Chinese
+
+改写中文技术文本时使用受控中文。
+一句只写一个动作。
+使用主动语态。
+同一概念全篇使用同一术语。
+不用分号连接动作。
+指令不超过 25 字。
+说明不超过 40 字。
+删除 `进行 / 加以 + 名词` 这类虚动词结构。
+删除 `需要注意的是`、`在一定程度上` 等套话。
+删除 `无缝`、`强大`、`赋能`、`闭环` 等营销形容词。
+删除 `若干`、`一些`、`相关` 等含糊词。
+不得改动 `可能`、`也许` 等情态词。
+置信度属于内容。
+中文机械检查只在 GitHub Actions 运行。
+检查入口是 `python <repo>/scripts/ste-lint-zh.py <文件>`。

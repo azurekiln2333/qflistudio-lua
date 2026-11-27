@@ -12,17 +12,18 @@ iOS 和 macOS 工程已接入 Lua 与 Script 桥接源码。
 默认 MSVC 构建不编译 Script 桥接库。
 Shell 依赖系统 shell。
 
-本仓库是独立 Git 仓库。请把 `qfli_studio_core` 放在同一层目录。
+本仓库是独立 Git 仓库。
+请把 `qflistudio-core` 放在同层目录。
 
 ```text
 上级目录/
-  qfli_studio_core/
+  qflistudio-core/
   qfli_lua/
 ```
 
-在仓库根目录运行 `flutter pub get`。
-然后运行 `flutter run` 部署到目标设备。
-共用编辑器补丁来自 `../qfli_studio_core/vendor/re_editor`。
+依赖安装只在 GitHub Actions 执行。
+构建和检查只在 GitHub Actions 执行。
+共用编辑器来自 `../qflistudio-core/vendor/re_editor`。
 
 ## 当前功能
 
@@ -97,7 +98,11 @@ Lua 与 QuickJS 默认限时 10 秒。
 
 ## 构建与检查
 
-请使用支持 HarmonyOS 的 Flutter SDK。
+以下命令只供 GitHub Actions 使用。
+禁止在本机执行构建、测试和 lint。
+禁止在本机安装依赖或验证产物。
+入口见 `AGENTS.md` 的云端规则。
+云端使用支持 HarmonyOS 的 Flutter SDK。
 请保持 SDK 路径与 `ohos/local.properties` 一致。
 先获取依赖。
 

@@ -1,5 +1,7 @@
 # Script toolchain and diagnostics
 
+> Execution policy: root `AGENTS.md` overrides historical host commands. Run tests, builds, lint, dependency installation, generation and package/report validation only in GitHub Actions. Device acceptance remains a separate explicitly authorized activity.
+
 ## 1. Scope / Trigger
 
 Read when changing Script product runners, native QuickJS, TypeScript assets,

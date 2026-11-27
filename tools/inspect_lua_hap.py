@@ -46,9 +46,9 @@ def core_source_binding(root, issues):
     """Bind shared payload expectations to this app's actual local dependency."""
     config_file = root / ".dart_tool/package_config.json"
     pubspec = root / "pubspec.yaml"
-    expected = root.parent / "qfli_studio_core"
+    expected = root.parent / "qflistudio-core"
     binding = {"package": "qfli_studio_core", "packageConfig": str(config_file),
-               "pubspec": str(pubspec), "expectedDependencyPath": "../qfli_studio_core",
+               "pubspec": str(pubspec), "expectedDependencyPath": "../qflistudio-core",
                "expectedRoot": str(expected), "rootUri": None,
                "resolvedRoot": None, "matched": False}
     try:
@@ -68,10 +68,10 @@ def core_source_binding(root, issues):
         if (len(core_blocks) != 1 or
                 len(re.findall(r"(?m)^    path:", core_blocks[0].group("body"))) != 1 or
                 not re.search(
-                r"(?m)^    path:[ \t]*(?:\.\./qfli_studio_core|"
-                r"'\.\./qfli_studio_core'|\"\.\./qfli_studio_core\")"
+                r"(?m)^    path:[ \t]*(?:\.\./qflistudio-core|"
+                r"'\.\./qflistudio-core'|\"\.\./qflistudio-core\")"
                 r"[ \t]*(?:#[^\r\n]*)?\r?$", core_blocks[0].group("body"))):
-            raise ValueError("pubspec must declare qfli_studio_core path ../qfli_studio_core")
+            raise ValueError("pubspec must declare qfli_studio_core path ../qflistudio-core")
         config = json.loads(config_file.read_text(encoding="utf-8"))
         if not isinstance(config, dict) or config.get("configVersion") != 2:
             raise ValueError("package_config must use configVersion 2")

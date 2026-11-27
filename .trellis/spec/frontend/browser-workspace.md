@@ -54,6 +54,8 @@ runtime as a successful empty result.
 
 ## Validation
 
+Run the following checks only in GitHub Actions. Root `AGENTS.md` overrides any historical local execution instruction. Do not install dependencies or inspect generated bundles locally.
+
 - Host: flutter test test/web_workspace_test.dart test/web_app_test.dart
   test/startup_test.dart test/lua_app_test.dart.
 - Browser: flutter test --platform chrome test/web_browser_test.dart. Use a
