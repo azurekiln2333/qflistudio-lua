@@ -7,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:qfli_lua/main.dart' as product;
 import 'package:qfli_studio_core/app.dart';
+import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/pages/home_page.dart';
 import 'package:qfli_studio_core/services/app_paths.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/services/task_activity_service.dart';
+import 'package:qfli_studio_core/shell/large_screen_workbench.dart';
 import 'package:qfli_studio_core/splash_screen.dart';
 
 void main() {
@@ -58,10 +60,11 @@ void main() {
         return null;
       });
 
-      product.main();
+      product.launchLuaApp(formFactor: AppFormFactor.phone);
       expect(binding.sendFramesToEngine, isFalse);
       await tester.pump();
       final app = tester.widget<QfliApp>(find.byType(QfliApp));
+      expect(app.formFactor, AppFormFactor.phone);
       expect(app.ready!.value, isFalse);
       expect(find.byType(SplashScreen), findsOneWidget);
       expect(find.byType(HomePage), findsNothing);
@@ -98,6 +101,41 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     },
   );
+
+  testWidgets('desktop startup renders the workbench after readiness', (
+    tester,
+  ) async {
+    product.launchLuaApp(formFactor: AppFormFactor.desktop);
+    await tester.pump();
+    final app = tester.widget<QfliApp>(find.byType(QfliApp));
+    expect(app.formFactor, AppFormFactor.desktop);
+    expect(app.ready!.value, isFalse);
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    expect(find.byType(LargeScreenWorkbench), findsNothing);
+
+    for (var attempt = 0; attempt < 200 && !app.ready!.value; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(app.ready!.value, isTrue);
+    expect(find.byType(SplashScreen), findsNothing);
+    expect(find.byType(LargeScreenWorkbench), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    expect(binding.sendFramesToEngine, isTrue);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    app.store.dispose();
+    app.auth.dispose();
+    app.settings!.dispose();
+    (app.ready! as ValueNotifier<bool>).dispose();
+  });
 }
 
 class _StartupPaths extends PathProviderPlatform {

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:qfli_studio_core/app.dart';
+import 'package:qfli_studio_core/layout/app_form_factor.dart';
 import 'package:qfli_studio_core/services/project_templates.dart';
 import 'package:qfli_studio_core/services/studio_profile.dart';
 import 'package:qfli_studio_core/splash_screen.dart';
@@ -64,7 +65,10 @@ const StudioProfile luaProfile = StudioProfile(
   ],
 );
 
-void main() async {
+void main() => launchLuaApp();
+
+/// Starts the native product; null preserves Core's device-family resolution.
+void launchLuaApp({AppFormFactor? formFactor}) {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   // 鸿蒙端由原生启动页（图标 + 进度条）遮住引擎初始化；推迟首帧，
   // 等首页真正布局完成再提交，原生遮罩才会在 onFirstFrame 时淡出。
@@ -78,7 +82,15 @@ void main() async {
   final auth = AuthStore();
   final settings = SettingsStore();
   final ready = ValueNotifier<bool>(false);
-  runApp(QfliApp(store: store, auth: auth, settings: settings, ready: ready));
+  runApp(
+    QfliApp(
+      store: store,
+      auth: auth,
+      settings: settings,
+      ready: ready,
+      formFactor: formFactor,
+    ),
+  );
 
   const platformChannel = MethodChannel('qflistudio/platform');
   Future<void> reportProgress(double progress) async {

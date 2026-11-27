@@ -87,6 +87,28 @@ void main() {
     return _TabHarness(harness, () => terminalOpened);
   }
 
+  Future<void> revealToolsText(
+    WidgetTester tester,
+    String text, {
+    double delta = 300,
+  }) async {
+    final toolsScroll = find.descendant(
+      of: find.byKey(const PageStorageKey<String>('tools-scroll')),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
+    // Cards are lazy children; scroll to build them before checking or tapping.
+    await tester.scrollUntilVisible(
+      find.text(text),
+      delta,
+      scrollable: toolsScroll,
+      maxScrolls: 30,
+    );
+    await tester.pumpAndSettle();
+  }
+
   group('tools tab', () {
     testWidgets('lists every Lua tool individually beside the shared groups', (
       tester,
@@ -103,10 +125,13 @@ void main() {
         TypeScriptTranspilePage.title,
         ShellSyntaxPage.title,
       ]) {
+        await revealToolsText(tester, title);
         expect(find.text(title), findsOneWidget, reason: title);
       }
       // The shared terminal shortcut and the shared offline tools stay intact.
+      await revealToolsText(tester, '终端', delta: -300);
       expect(find.text('终端'), findsOneWidget);
+      await revealToolsText(tester, '通用');
       expect(find.text('通用'), findsOneWidget);
       expect(find.byType(ToolCard), findsWidgets);
       expect(find.byType(Scaffold), findsOneWidget);
@@ -134,7 +159,7 @@ void main() {
         TypeScriptTranspilePage.title,
         ShellSyntaxPage.title,
       ]) {
-        await tester.ensureVisible(find.text(title));
+        await revealToolsText(tester, title);
         await tester.tap(find.text(title));
         await tester.pump();
         if (title == LuaSyntaxCheckPage.title ||
