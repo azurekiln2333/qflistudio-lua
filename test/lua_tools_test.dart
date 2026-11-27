@@ -80,7 +80,7 @@ void main() {
           file: r'C:\very\long\project\main.lua',
         );
         expect(report.line, isNull, reason: diagnostic);
-        expect(report.message, diagnostic.trimEnd(), reason: diagnostic);
+        expect(report.message, diagnostic.trimRight(), reason: diagnostic);
       }
     });
 

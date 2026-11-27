@@ -13,6 +13,13 @@ Application and native delivery contracts are in `application-ci.md` and
 `native-ci.md`. Acceptance requires those workflows on the published candidate
 SHA; a source review is not an execution pass.
 
+Windows host jobs set `git config --global core.longpaths true` in a `pwsh`
+step from `${{ github.workspace }}` before application or sibling checkout.
+The runner-global setting also covers Git dependency checkouts performed by
+`pub`. Do not rely on the application working directory before it exists or
+change the pinned revision to avoid a path-length failure. This prerequisite
+applies only on the GitHub-hosted runner, not in local checkouts.
+
 ## Signatures
 
 The native Codex context hook is `.codex/hooks/inject-subagent-context.py`.
@@ -89,6 +96,10 @@ fixtures synthetic and avoid reading private profiles or backups.
 The fresh-clone job also loads the portable file inventory, task context and
 seven-session history with the pinned core checkout. Those structural checks
 complement the hook materialization tests; neither substitutes for the other.
+
+VM tests retain raw parser diagnostics with `dart:io` stderr output rather than
+`print` or a lint suppression. The quality helper records both streams in its
+runner report; preserve every diagnostic and source-range assertion.
 
 ## Wrong and correct
 

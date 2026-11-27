@@ -7,7 +7,17 @@ description: Use Trellis channel for live multi-agent collaboration, spawned wor
 
 `trellis channel` is the local multi-agent collaboration runtime. Reach for it when agents need to talk through a durable event log, when a worker should be spawned as a peer process, when an in-flight worker needs interrupt / debugging, or when feedback should be recorded on a durable `--type forum` channel.
 
-Typical user signals: "和 codex/claude 讨论", "brainstorm with another agent", "spawn an implement/check worker", "let agent review", "open an issue board / changelog forum", "look at this thread", "channel is stuck / no output", "progress was truncated", "how do I write that channel command".
+Typical user signals:
+
+- "和 codex/claude 讨论"
+- "brainstorm with another agent"
+- "spawn an implement/check worker"
+- "let agent review"
+- "open an issue board / changelog forum"
+- "look at this thread"
+- "channel is stuck / no output"
+- "progress was truncated"
+- "how do I write that channel command".
 
 This skill is an index. Load only the reference file for the current job — do not preload all of them.
 

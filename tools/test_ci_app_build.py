@@ -17,6 +17,30 @@ import ci_app_build as ci
 
 
 class ApplicationPackageTests(unittest.TestCase):
+    def test_windows_longpaths_is_enabled_before_application_and_core_checkout(self):
+        workflow = (ci.ROOT / ".github/workflows/apps.yml").read_text(encoding="utf-8")
+        steps = workflow.split("    steps:\n", 1)[1]
+        prerequisite = (
+            "      - name: Enable long Git paths on the Windows runner\n"
+            "        if: matrix.platform == 'windows'\n"
+            "        shell: pwsh\n"
+            "        working-directory: ${{ github.workspace }}\n"
+            "        run: git config --global core.longpaths true\n"
+        )
+        self.assertTrue(steps.startswith(prerequisite))
+        self.assertLess(steps.index("git config --global core.longpaths true"),
+                        steps.index("name: Check out application source"))
+        self.assertLess(steps.index("git config --global core.longpaths true"),
+                        steps.index("name: Check out the pinned shared core"))
+
+    def test_linux_runner_installs_and_checks_the_required_libsecret_development_files(self):
+        workflow = (ci.ROOT / ".github/workflows/apps.yml").read_text(encoding="utf-8")
+        step = workflow.split("      - name: Install Linux application build tools\n", 1)[1]
+        step = step.split("      - name:", 1)[0]
+        self.assertIn("        if: matrix.platform == 'linux'\n", step)
+        self.assertRegex(step, r"sudo apt-get install -y[^\n]*\blibsecret-1-dev\b")
+        self.assertIn("pkg-config --atleast-version=0.18.4 libsecret-1", step)
+
     def test_approved_core_pin_is_exact_in_workflow_helper_and_spec(self):
         expected = "476a30acee21dc486ee2849dd8064a7be665e4d5"
         self.assertEqual(ci.CORE_COMMIT, expected)
@@ -393,7 +417,8 @@ class ApplicationPackageTests(unittest.TestCase):
                 ci.build(args, manifest)
             build_call = next(call for call in run.call_args_list if "build" in call.args[0])
             self.assertEqual(build_call.args[0], [ci.flutter(args), "build", "ios", "--release",
-                                                "--target", "lib/main.dart", "--no-pub", "--no-codesign"])
+                                                "--target", "lib/main.dart", "--no-pub", "--no-codesign",
+                                                "--verbose"])
             self.assertEqual(build_call.kwargs["env"]["FLUTTER_XCODE_OBJROOT"],
                              str(root / "build/ios/Intermediates.noindex"))
             self.assertEqual(manifest["status"], "passed")

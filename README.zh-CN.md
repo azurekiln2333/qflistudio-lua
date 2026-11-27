@@ -21,8 +21,8 @@ Shell 依赖系统 shell。
   qfli_lua/
 ```
 
-依赖安装只在 GitHub Actions 执行。
-构建和检查只在 GitHub Actions 执行。
+依赖安装只在 GitHub Actions 运行。
+构建和检查只在 GitHub Actions 运行。
 共用编辑器来自 `../qflistudio-core/vendor/re_editor`。
 
 ## 当前功能
@@ -99,7 +99,7 @@ Lua 与 QuickJS 默认限时 10 秒。
 ## 构建与检查
 
 以下命令只供 GitHub Actions 使用。
-禁止在本机执行构建、测试和 lint。
+禁止在本机运行构建、测试和 lint。
 禁止在本机安装依赖或验证产物。
 入口见 `AGENTS.md` 的云端规则。
 云端使用支持 HarmonyOS 的 Flutter SDK。

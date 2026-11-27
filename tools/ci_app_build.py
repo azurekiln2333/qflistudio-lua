@@ -679,7 +679,7 @@ def build(args, manifest):
         manifest["browser_tests"] = "flutter_chrome_tests_passed"
     common = ["--release", "--target", "lib/main.dart", "--no-pub"]
     commands = {"android": [["apk", *common, "--split-per-abi"], ["appbundle", *common]],
-                "ios": [["ios", *common, "--no-codesign"]],
+                "ios": [["ios", *common, "--no-codesign", "--verbose"]],
                 "ohos": [["hap", *common, "--no-codesign", "--target-platform", "ohos-arm64"]]}
     for command in commands.get(args.platform, [[args.platform, *common]]):
         run_flutter_build(args, command, manifest, build_env)

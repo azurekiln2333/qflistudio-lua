@@ -87,6 +87,11 @@ jobs:
       PUB_HOSTED_URL: https://pub.dev
       PYTHONUTF8: '1'
     steps:
+      - name: Enable long Git paths on the Windows runner
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        run: git config --global core.longpaths true
       - name: Check out application source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,7 +119,8 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libstdc++-12-dev rpm cpio
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libstdc++-12-dev rpm cpio
+          pkg-config --atleast-version=0.18.4 libsecret-1
       - name: Provision Java for Android and OHOS
         if: matrix.platform == 'android' || matrix.platform == 'ohos'
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1

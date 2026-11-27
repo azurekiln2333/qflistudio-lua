@@ -12,6 +12,13 @@ QFLI_PLATFORM and QFLI_ARCH identify the job. Every build uses lib/main.dart.
 Eight matrix entries cover Windows/Linux x64, macOS ARM64/x64, Android three ABIs,
 iOS device ARM64, OHOS ARM64 and Web.
 
+Before any application or core checkout, Windows jobs enable runner-global
+`core.longpaths` from `${{ github.workspace }}` using `pwsh`. This also covers
+Git dependency checkouts performed by `pub`; it is not a local configuration
+change or permission to replace the core pin. Linux app jobs install
+`libsecret-1-dev` and require `pkg-config --atleast-version=0.18.4 libsecret-1`
+before building the secure-storage plugin.
+
 ## CLI and environment signatures
 
 `python tools/ci_app_build.py {init,setup-flutter,setup-ohos,build}` and
@@ -69,6 +76,11 @@ Read-only source evidence at pinned Flutter commit
 `packages/flutter_tools/lib/src/ios/mac.dart:524` appends them to the actual
 xcodebuild command before execution. Objects still require both bridge units
 and the requested Mach-O architecture; changing their location is not acceptance.
+Keep iOS `--no-codesign` and enable `--verbose` so the retained build log exposes
+the underlying Xcode failure rather than only Flutter's provisioning guidance.
+A generic Development Team message is not evidence that credentials are required
+or authorization to change signing behavior. Diagnose the actual runner error
+before choosing an iOS build fix; verbose logging alone does not fix or pass it.
 For ad-hoc macOS builds, keep code signing required with identity '-'. Disabling
 that requirement makes Flutter skip embedded framework signatures and can fail
 the outer app signature on Intel. Verify the completed bundle with codesign.

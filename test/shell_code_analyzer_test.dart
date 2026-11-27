@@ -139,13 +139,15 @@ void main() {
       await parsed.stdin.close();
       expect(await parsed.exitCode, isNot(0));
       expect(await output, isEmpty);
-      final stderr = await errors;
-      print('Shell EOF ${jsonEncode(source)}: ${jsonEncode(stderr)}');
-      expect(stderr.toLowerCase(), contains('end of file'));
+      final parserStderr = await errors;
+      stderr.writeln(
+        'Shell EOF ${jsonEncode(source)}: ${jsonEncode(parserStderr)}',
+      );
+      expect(parserStderr.toLowerCase(), contains('end of file'));
       final value = diagnostic(await analyzer.analyze(request(source)));
       expect(value.message.toLowerCase(), contains('end of file'));
-      expect(value.startOffset, source.length, reason: stderr);
-      expect(value.endOffset, source.length, reason: stderr);
+      expect(value.startOffset, source.length, reason: parserStderr);
+      expect(value.endOffset, source.length, reason: parserStderr);
     }
     expect(activeFile.readAsBytesSync(), before);
     expect(project.listSync(), hasLength(1));
