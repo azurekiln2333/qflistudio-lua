@@ -16,6 +16,38 @@ import zipfile
 import ci_app_build as ci
 
 
+_FLUTTER_DARWIN_X64_DART_URL = (
+    "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com/"
+    "flutter_infra_release/flutter/"
+    "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106/dart-sdk-darwin-x64.zip"
+)
+
+
+def _flutter_dart_dns_failure(url=_FLUTTER_DARWIN_X64_DART_URL, code=6,
+                              detail="Could not resolve host: flutter-ohos.obs.cn-south-1.myhuaweicloud.com",
+                              extra=""):
+    curl_failure = f"curl: ({code}) {detail}\n"
+    warning_1 = "Warning: Problem : timeout. Retrying in 1 seconds. 3 retries left.\n"
+    warning_2 = "Warning: Problem : timeout. Retrying in 2 seconds. 2 retries left.\n"
+    warning_4 = "Warning: Problem : timeout. Retrying in 4 seconds. 1 retries left.\n"
+    retry_group = (curl_failure + warning_1 + curl_failure + warning_2
+                   + curl_failure + warning_4 + curl_failure)
+    shell_return = (
+        "/Users/runner/work/_temp/qfli-flutter-oh/bin/internal/update_dart_sdk.sh: "
+        "line 162: return: can only " + chr(96) + "return' from a function or sourced script\n"
+    )
+    return (
+        "Downloading Darwin x64 Dart SDK from Flutter engine "
+        "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106...\n"
+        f"dart-sdk-url: {url}\n"
+        + retry_group
+        + shell_return
+        + retry_group
+        + f"Failed to retrieve the Dart SDK from: {url}\n"
+        + extra
+    )
+
+
 class ApplicationPackageTests(unittest.TestCase):
     def test_windows_longpaths_is_enabled_before_application_and_core_checkout(self):
         workflow = (ci.ROOT / ".github/workflows/apps.yml").read_text(encoding="utf-8")
@@ -246,6 +278,194 @@ class ApplicationPackageTests(unittest.TestCase):
             self.assertNotIn("\n", annotations[0])
             self.assertEqual(json.loads(manifest_path.read_text())["status"], "failed")
             self.assertIn("Missing native runtime", (output / "reports/build-failure.txt").read_text())
+
+    def test_flutter_bootstrap_retries_only_the_exact_pinned_macos_x64_sdk_dns_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = argparse.Namespace(platform="macos", arch="x86_64",
+                                      flutter_root=root / "sdk", output=root / "artifact")
+            reports = args.output / "reports"
+            manifest = {"flutter": {}}
+            env = {"CI": "true"}
+            calls = []
+
+            def command(argv, log, **options):
+                calls.append((argv, log, options))
+                self.assertEqual(argv, [ci.flutter(args), "config", "--no-analytics",
+                                         "--no-enable-ohos"])
+                self.assertIs(options["env"], env)
+                self.assertFalse(options["annotate_failure"])
+                log.parent.mkdir(parents=True, exist_ok=True)
+                if len(calls) == 1:
+                    log.write_text(_flutter_dart_dns_failure(), encoding="utf-8")
+                    raise RuntimeError("Command failed (1); see flutter-config.log")
+                log.write_text("Flutter config complete\n", encoding="utf-8")
+                return "Flutter config complete\n"
+
+            with (
+                patch.object(ci, "run", side_effect=command),
+                patch.object(ci.time, "sleep") as sleep,
+                patch.object(ci, "annotate_command_failure") as annotate,
+            ):
+                result = ci.run_flutter_bootstrap_config(args, manifest, reports, env,
+                                                        "--no-enable-ohos")
+
+            self.assertEqual(result, "Flutter config complete\n")
+            self.assertEqual(len(calls), 2)
+            self.assertEqual([entry[1].name for entry in calls],
+                             ["flutter-config.log", "flutter-config-attempt-2.log"])
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [60])
+            annotate.assert_not_called()
+            attempts = manifest["flutter"]["bootstrap_attempts"]
+            self.assertEqual([entry["status"] for entry in attempts], ["failed", "passed"])
+            self.assertEqual(attempts[0]["retry_reason"],
+                             "pinned_darwin_x64_dart_sdk_curl6_dns")
+            self.assertEqual(attempts[0]["retry_delay_seconds"], 60)
+            self.assertTrue((reports / "flutter-config.log").is_file())
+            self.assertTrue((reports / "flutter-config-attempt-2.log").is_file())
+            self.assertIn(_FLUTTER_DARWIN_X64_DART_URL,
+                          (reports / "flutter-config.log").read_text(encoding="utf-8"))
+
+    def test_flutter_bootstrap_dns_retry_exhaustion_is_fatal_after_two_logged_attempts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = argparse.Namespace(platform="macos", arch="x86_64",
+                                      flutter_root=root / "sdk", output=root / "artifact")
+            reports = args.output / "reports"
+            manifest = {"flutter": {}}
+            calls = []
+
+            def command(argv, log, **options):
+                calls.append(log)
+                log.parent.mkdir(parents=True, exist_ok=True)
+                log.write_text(_flutter_dart_dns_failure(), encoding="utf-8")
+                raise RuntimeError(f"Command failed (1); see {log.name}")
+
+            with (
+                patch.object(ci, "run", side_effect=command),
+                patch.object(ci.time, "sleep") as sleep,
+                patch.object(ci, "annotate_command_failure") as annotate,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "flutter-config-attempt-2.log"):
+                    ci.run_flutter_bootstrap_config(args, manifest, reports, {"CI": "true"},
+                                                   "--no-enable-ohos")
+
+            self.assertEqual([log.name for log in calls],
+                             ["flutter-config.log", "flutter-config-attempt-2.log"])
+            self.assertEqual([call.args[0] for call in sleep.call_args_list], [60])
+            annotate.assert_called_once()
+            self.assertEqual(annotate.call_args.args[0], calls[-1])
+            self.assertEqual(annotate.call_args.args[1], 1)
+            attempts = manifest["flutter"]["bootstrap_attempts"]
+            self.assertEqual([entry["status"] for entry in attempts], ["failed", "failed"])
+            self.assertEqual(len(attempts), 2)
+            self.assertTrue(all(log.is_file() for log in calls))
+
+    def test_flutter_bootstrap_does_not_retry_mixed_or_unmatched_failures(self):
+        cases = (
+            ("mixed TLS error", _flutter_dart_dns_failure(extra="TLS certificate verification failed\n"),
+             "macos", "x86_64"),
+            ("mixed checksum error", _flutter_dart_dns_failure(extra="SHA256 checksum mismatch\n"),
+             "macos", "x86_64"),
+            ("mixed hash error", _flutter_dart_dns_failure(extra="fatal: hash mismatch\n"),
+             "macos", "x86_64"),
+            ("mixed MD5 error", _flutter_dart_dns_failure(extra="MD5 hash mismatch\n"),
+             "macos", "x86_64"),
+            ("mixed disk-full error", _flutter_dart_dns_failure(extra="No space left on device\n"),
+             "macos", "x86_64"),
+            ("mixed storage error", _flutter_dart_dns_failure(extra="storage error: write failed\n"),
+             "macos", "x86_64"),
+            ("mixed timeout", _flutter_dart_dns_failure(extra="Operation timed out\n"),
+             "macos", "x86_64"),
+            ("retry warning with appended TLS error",
+             _flutter_dart_dns_failure(extra=(
+                 "Warning: Problem : timeout. Retrying in 1 seconds. 3 retries left. "
+                 "TLS certificate verification failed\n")), "macos", "x86_64"),
+            ("mixed pub error", _flutter_dart_dns_failure(extra="Pub get failed resolving dependencies\n"),
+             "macos", "x86_64"),
+            ("mixed compiler error", _flutter_dart_dns_failure(extra="compiler error: build failed\n"),
+             "macos", "x86_64"),
+            ("mixed config error", _flutter_dart_dns_failure(extra="Flutter config failed\n"),
+             "macos", "x86_64"),
+            ("wrong host", _flutter_dart_dns_failure(
+                url=_FLUTTER_DARWIN_X64_DART_URL.replace("flutter-ohos.obs.cn-south-1.myhuaweicloud.com",
+                                                         "example.invalid"),
+                detail="Could not resolve host: example.invalid"), "macos", "x86_64"),
+            ("wrong artifact", _flutter_dart_dns_failure(
+                url=_FLUTTER_DARWIN_X64_DART_URL.replace("dart-sdk-darwin-x64.zip",
+                                                         "dart-sdk-darwin-arm64.zip")),
+             "macos", "x86_64"),
+            ("wrong engine", _flutter_dart_dns_failure(
+                url=_FLUTTER_DARWIN_X64_DART_URL.replace(
+                    "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106", "0" * 40)),
+             "macos", "x86_64"),
+            ("curl connection refused", _flutter_dart_dns_failure(code=7,
+                                                                   detail="Failed to connect"),
+             "macos", "x86_64"),
+            ("curl timeout", _flutter_dart_dns_failure(code=28,
+                                                       detail="Operation timed out"),
+             "macos", "x86_64"),
+            ("wrong architecture", _flutter_dart_dns_failure(), "macos", "arm64"),
+            ("wrong platform", _flutter_dart_dns_failure(), "ios", "x86_64"),
+        )
+        for label, output, platform, arch in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                args = argparse.Namespace(platform=platform, arch=arch,
+                                          flutter_root=root / "sdk", output=root / "artifact")
+                reports = args.output / "reports"
+                manifest = {"flutter": {}}
+                calls = []
+
+                def command(argv, log, **options):
+                    calls.append(log)
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text(output, encoding="utf-8")
+                    raise RuntimeError("Command failed (1)")
+
+                with (
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci.time, "sleep") as sleep,
+                    patch.object(ci, "annotate_command_failure") as annotate,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "Command failed"):
+                        ci.run_flutter_bootstrap_config(args, manifest, reports, {"CI": "true"},
+                                                       "--no-enable-ohos")
+                self.assertEqual([log.name for log in calls], ["flutter-config.log"])
+                sleep.assert_not_called()
+                annotate.assert_called_once()
+                self.assertEqual(annotate.call_args.args[0], calls[0])
+                self.assertEqual(manifest["flutter"]["bootstrap_attempts"][0]["status"], "failed")
+
+    def test_flutter_bootstrap_timeout_is_fatal_without_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = argparse.Namespace(platform="macos", arch="x86_64",
+                                      flutter_root=root / "sdk", output=root / "artifact")
+            reports = args.output / "reports"
+            manifest = {"flutter": {}}
+            calls = []
+
+            def command(argv, log, **options):
+                calls.append(log)
+                log.parent.mkdir(parents=True, exist_ok=True)
+                log.write_text("Flutter config timed out\n", encoding="utf-8")
+                raise subprocess.TimeoutExpired(argv, 3600)
+
+            with (
+                patch.object(ci, "run", side_effect=command),
+                patch.object(ci.time, "sleep") as sleep,
+                patch.object(ci, "annotate_command_failure") as annotate,
+            ):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    ci.run_flutter_bootstrap_config(args, manifest, reports, {"CI": "true"},
+                                                   "--no-enable-ohos")
+
+            self.assertEqual([log.name for log in calls], ["flutter-config.log"])
+            sleep.assert_not_called()
+            annotate.assert_called_once()
+            self.assertEqual(annotate.call_args.args[:2], (calls[0], 124))
+            self.assertEqual(manifest["flutter"]["bootstrap_attempts"][0]["status"], "failed")
 
     def test_sdk_fetch_preserves_release_tag_for_git_version_discovery(self):
         with tempfile.TemporaryDirectory() as directory:

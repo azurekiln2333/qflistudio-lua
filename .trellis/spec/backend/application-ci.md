@@ -109,6 +109,20 @@ package, capture or inspection failures. A successful retry still runs every
 ABI/export/alignment/intermediate/package check. No alternate dependency source,
 version change or ignored final failure is permitted.
 
+Flutter setup may retry only its initial flutter config --no-analytics
+<ohos-flag> command, once after 60 seconds, on macOS x86_64. The first
+reports/flutter-config.log must show the pinned Darwin x64 SDK URL under engine
+4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106, curl 6 DNS failures for that URL's
+exact host, and the matching SDK retrieval failure. Keep that first attempt
+failed with its retry reason and delay, and retain the second attempt in
+reports/flutter-config-attempt-2.log. Both invocations use the same command
+and environment. Record the terminal attempt as passed or failed. Do not retry
+timeouts, mixed or other curl failures, TLS, integrity, checksum, hash, MD5,
+disk-space, compiler, storage or configuration errors. Do not retry any build,
+package, dependency or quality command, or switch endpoints, SDKs, cores or
+runners. Suppress the recoverable first failure annotation and preserve the
+terminal command failure annotation.
+
 Stage all outputs outside packages/, then publish them together after success.
 Failed finalization removes this attempt's packages and clears success markers.
 Retain logs, manifest, licenses and SHA256SUMS. Manifests bind source, run and

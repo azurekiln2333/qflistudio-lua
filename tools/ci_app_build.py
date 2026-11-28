@@ -30,6 +30,8 @@ FLUTTER_COMMIT = "62357a93d653bf844f730bb1f4b7cc9e2139d14e"
 TOOLING_COMMIT = "9d2eaf45940e5042637b3387b18292ed39223a4a"
 ENGINE_COMMIT = "42d3d75a56efe1a2e9902f52dc8006099c45d937"
 OHOS_ENGINE_COMMIT = "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106"
+FLUTTER_OHOS_STORAGE_BASE_URL = "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com"
+FLUTTER_BOOTSTRAP_RETRY_DELAY_SECONDS = 60
 OHOS_SDK_RELEASE = "26.0.0.821"
 OHOS_SDK_SHA256 = "0cbdf7ac5c1be1e42694d448ffaee0c0be0ba9a948197e2bc5b61ca5bdc481f2"
 OHOS_PARTS = {
@@ -160,7 +162,7 @@ def environment():
     result = os.environ.copy()
     result.update({
         "FLUTTER_STORAGE_BASE_URL": "https://storage.googleapis.com",
-        "FLUTTER_OHOS_STORAGE_BASE_URL": "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com",
+        "FLUTTER_OHOS_STORAGE_BASE_URL": FLUTTER_OHOS_STORAGE_BASE_URL,
         "PUB_HOSTED_URL": "https://pub.dev",
         "FLUTTER_SUPPRESS_ANALYTICS": "true",
         "CI": "true",
@@ -237,6 +239,102 @@ def validate_flutter_version(version):
         raise RuntimeError("Bootstrapped Flutter/Dart version differs from the pinned release")
 
 
+def retryable_dart_sdk_bootstrap_dns(output, platform, arch):
+    """Match only the pinned macOS x64 Dart SDK's observed curl-6 DNS failure."""
+    if platform != "macos" or arch != "x86_64":
+        return False
+    host = "flutter-ohos.obs.cn-south-1.myhuaweicloud.com"
+    url = (f"{FLUTTER_OHOS_STORAGE_BASE_URL}/flutter_infra_release/flutter/"
+           f"{OHOS_ENGINE_COMMIT}/dart-sdk-darwin-x64.zip")
+    banner = (f"Downloading Darwin x64 Dart SDK from Flutter engine "
+              f"{OHOS_ENGINE_COMMIT}...")
+    if not re.search(r"(?m)^" + re.escape(banner) + r"$", output):
+        return False
+    sdk_urls = re.findall(r"(?im)^\s*dart-sdk-url:\s*(\S+)\s*$", output)
+    if sdk_urls != [url]:
+        return False
+    failed_urls = re.findall(r"(?im)^\s*Failed to retrieve the Dart SDK from:\s*(\S+)\s*$",
+                             output)
+    if failed_urls != [url]:
+        return False
+    curl_errors = re.findall(r"(?im)^\s*curl:\s*\((\d+)\)\s*(.*?)\s*$", output)
+    expected_dns = f"Could not resolve host: {host}"
+    if not curl_errors or any(code != "6" or detail != expected_dns
+                              for code, detail in curl_errors):
+        return False
+    # Ignore only the expected terminal line and the updater's observed shell
+    # return warning. Other diagnostics make this a mixed, non-retryable failure.
+    retry_warning = re.compile(
+        r"\s*Warning:\s*Problem\s*:\s*timeout\.\s*"
+        r"(?:Will retry in|Retrying in)\s+\d+\s+seconds?\.\s+"
+        r"\d+\s+retries\s+left\.\s*",
+        re.IGNORECASE,
+    )
+    diagnostic_lines = []
+    for line in output.splitlines():
+        if re.fullmatch(r"\s*Failed to retrieve the Dart SDK from:\s*" +
+                        re.escape(url) + r"\s*", line, flags=re.IGNORECASE):
+            continue
+        if re.search(r"update_dart_sdk\.sh:\s*line\s+\d+:\s*return:\s*can only .return. "
+                     r"from a function or sourced script\s*$", line, flags=re.IGNORECASE):
+            continue
+        if retry_warning.fullmatch(line):
+            continue
+        if re.search(r"^\s*curl:\s*\(6\)\s*" + re.escape(expected_dns) + r"\s*$",
+                     line, flags=re.IGNORECASE):
+            continue
+        diagnostic_lines.append(line)
+    disallowed = re.compile(
+        r"(?i)(?:\b(?:tls|ssl|certificate|integrity|checksum|sha-?256|md5|hash|"
+        r"compiler|compilation|xcodebuild|hvigor|gradle|exception|error|failed|failure|"
+        r"fatal|mismatch|corrupt|invalid|timeout|timed\s+out)\b|"
+        r"\b(?:no space left|disk full|out of space|insufficient space|not enough space|"
+        r"disk quota exceeded)\b|\bHTTP\s+[45]\d\d\b|"
+        r"\b(?:disk|storage)\b[^\r\n]{0,120}\b(?:full|fail(?:ed|ure)?|error|exhausted|"
+        r"quota|unavailable)\b|\b(?:full|fail(?:ed|ure)?|error|exhausted|quota|unavailable)\b"
+        r"[^\r\n]{0,120}\b(?:disk|storage)\b|"
+        r"(?:flutter\s+)?config(?:uration)?[^\r\n]*(?:failed|error|fatal)|"
+        r"(?:failed|error|fatal)[^\r\n]*(?:flutter\s+)?config)"
+    )
+    if disallowed.search("\n".join(diagnostic_lines)):
+        return False
+    return True
+
+
+def run_flutter_bootstrap_config(args, manifest, reports, env, ohos_flag):
+    """Retry once only for the exact pinned Darwin x64 Dart SDK DNS outage."""
+    argv = [flutter(args), "config", "--no-analytics", ohos_flag]
+    attempts = manifest["flutter"].setdefault("bootstrap_attempts", [])
+    for attempt in (1, 2):
+        log = reports / ("flutter-config.log" if attempt == 1 else
+                         f"flutter-config-attempt-{attempt}.log")
+        evidence = {"attempt": attempt, "log": f"reports/{log.name}", "status": "started"}
+        attempts.append(evidence)
+        try:
+            result = run(argv, log, env=env, annotate_failure=False)
+        except Exception as error:
+            evidence["status"] = "failed"
+            output = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+            if (attempt == 1 and isinstance(error, RuntimeError) and
+                    retryable_dart_sdk_bootstrap_dns(output, args.platform, args.arch)):
+                evidence.update(retry_reason="pinned_darwin_x64_dart_sdk_curl6_dns",
+                                retry_delay_seconds=FLUTTER_BOOTSTRAP_RETRY_DELAY_SECONDS)
+                print("Pinned Darwin x64 Dart SDK DNS lookup failed with curl 6; "
+                      f"retrying Flutter bootstrap once in {FLUTTER_BOOTSTRAP_RETRY_DELAY_SECONDS}s.",
+                      flush=True)
+                time.sleep(FLUTTER_BOOTSTRAP_RETRY_DELAY_SECONDS)
+                continue
+            code = 124 if isinstance(error, subprocess.TimeoutExpired) else 1
+            if isinstance(error, RuntimeError):
+                match = re.search(r"Command failed \((\d+)\)", str(error))
+                if match:
+                    code = int(match.group(1))
+            annotate_command_failure(log, code, output)
+            raise
+        evidence["status"] = "passed"
+        return result
+
+
 def setup_flutter(args, manifest):
     sdk = args.flutter_root
     reports = args.output / "reports"
@@ -263,7 +361,7 @@ def setup_flutter(args, manifest):
     # Pub get regenerates every enabled platform. Do not require an OHOS SDK in
     # a non-OHOS job merely because this application contains an ohos directory.
     ohos_flag = "--enable-ohos" if args.platform == "ohos" else "--no-enable-ohos"
-    run([flutter(args), "config", "--no-analytics", ohos_flag], reports / "flutter-config.log", env=sdk_env)
+    run_flutter_bootstrap_config(args, manifest, reports, sdk_env, ohos_flag)
     version = run([flutter(args), "--version", "--machine"], reports / "flutter-version.log", env=sdk_env)
     version_data = json.loads(version)
     validate_flutter_version(version_data)
