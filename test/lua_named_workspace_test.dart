@@ -237,9 +237,7 @@ void main() {
       // Workspace JSON contains identities/cursors/tree state, not dirty text.
       // Save with the actual editor menu before destroying QfliApp.
       await tester.tap(find.byTooltip('更多').hitTestable());
-      final saveAction = find.byWidgetPredicate(
-        (widget) => widget is PopupMenuItem<String> && widget.value == 'save',
-      );
+      final saveAction = find.byKey(const ValueKey('workbench-menu-save'));
       await _until(
         tester,
         () => saveAction.hitTestable().evaluate().isNotEmpty,
