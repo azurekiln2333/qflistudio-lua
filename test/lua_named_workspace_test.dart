@@ -235,9 +235,8 @@ void main() {
       expect(fixture.entry(fixture.secondary, 'detail.lua'), findsOneWidget);
 
       // Workspace JSON contains identities/cursors/tree state, not dirty text.
-      // Save with the actual editor menu before destroying QfliApp.
-      await tester.tap(find.byTooltip('更多').hitTestable());
-      final saveAction = find.byKey(const ValueKey('workbench-menu-save'));
+      // Save through the actual phone editor quick bar before destroying QfliApp.
+      final saveAction = find.byKey(const ValueKey('quick-save'));
       await _until(
         tester,
         () => saveAction.hitTestable().evaluate().isNotEmpty,
