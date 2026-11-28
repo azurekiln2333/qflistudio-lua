@@ -192,7 +192,7 @@ bridge 缺失必须直接失败。
 
 共享核心目录统一为 `../qflistudio-core`。
 Dart 包名仍为 `qfli_studio_core`。
-Selected core: `1ae4674a4b153701b0c3b3ff04b1a1b77a318611`.
+Selected core: `8e031313ffc8d531c5a6b4d131f721f35da04c86`.
 The November 28 CORE_REF wave authorizes this immutable pin.
 The previous core-last section 3 selection was `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
 Baseline app run `44010859843` succeeded at Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with that historical pin.

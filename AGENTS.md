@@ -47,7 +47,7 @@ Initial coordinated writer: SQL coordinator, Herdr w62:p1, 2026-11-26.
 Use the sibling checkout path `../qflistudio-core` for operational files and manifests.
 Keep the Dart package identifier `qfli_studio_core`.
 Keep the selected core commit immutable in every tracked pin, hook, helper and workflow.
-The November 28 CORE_REF wave selects `1ae4674a4b153701b0c3b3ff04b1a1b77a318611`.
+The November 28 CORE_REF wave selects `8e031313ffc8d531c5a6b4d131f721f35da04c86`.
 The previous coordinator selection under core-last section 3 was `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
 Baseline Full applications run `44010859843` succeeded at Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with that historical pin.
 Attempted core `476a30acee21dc486ee2849dd8064a7be665e4d5` remains historical evidence.

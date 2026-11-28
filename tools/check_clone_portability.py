@@ -20,7 +20,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "2edc9b0417775374af2b60d3f22bc34c08bc5c47"
-CORE_COMMIT = "1ae4674a4b153701b0c3b3ff04b1a1b77a318611"
+CORE_COMMIT = "8e031313ffc8d531c5a6b4d131f721f35da04c86"
 EXTERNAL_CONTEXT = {
     "../qflistudio-core/lib/editor/terminal_pane.dart",
     "../qflistudio-core/lib/services/studio_profile.dart",

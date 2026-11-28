@@ -46,7 +46,7 @@ root. The only approved external inputs belong to
 
 Authorize these exact manifest/path pairs, not a sibling-directory prefix.
 The November 28 CORE_REF wave selects active core
-`1ae4674a4b153701b0c3b3ff04b1a1b77a318611`. The previous coordinator
+`8e031313ffc8d531c5a6b4d131f721f35da04c86`. The previous coordinator
 selection under core-last section 3 was `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
 Baseline Full applications run `44010859843` succeeded at Lua
 `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with that historical pin. Attempted core

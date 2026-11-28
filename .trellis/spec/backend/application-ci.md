@@ -31,7 +31,7 @@ RUNNER_TEMP. Finalize receives the job result, including setup/test failures.
 
 Checkout the app and `qflistudio-core` as sibling directories. Keep the Dart package
 identifier `qfli_studio_core`. Pin core to
-1ae4674a4b153701b0c3b3ff04b1a1b77a318611, authorized by the November 28
+8e031313ffc8d531c5a6b4d131f721f35da04c86, authorized by the November 28
 CORE_REF wave. The previous coordinator selection under core-last section 3 was
 `573d1b6eecf1c2b392ad753264a5a09f62f8335e`. Baseline Full applications run
 `44010859843` succeeded at Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47`
