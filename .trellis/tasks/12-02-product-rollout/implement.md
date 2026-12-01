@@ -9,6 +9,8 @@
 - [ ] Extend unsigned OHOS delivery with assembleApp, inspection and tests.
 - [ ] Add release-artifacts manifest and verify Android APK production.
 - [ ] Review all build/test PR triggers and exact-source evidence.
+- [ ] Rewrite the three user README files and relocate developer notes, with
+      one commit per file and hosted lint updated to the Chinese paths.
 - [ ] Review completed deltas and publish each coherent commit.
 - [ ] Require all PR workflows success, merge, and remove merged branch refs.
 - [ ] Verify latest main application/native/quality workflows success.
