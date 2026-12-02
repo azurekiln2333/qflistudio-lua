@@ -33,6 +33,31 @@ def machine_run(names, *, skipped=(), suite="/checkout/test/example_test.dart", 
     return "compiler startup diagnostic\n" + "\n".join(json.dumps(row) for row in events)
 
 
+class HelperDiscoveryTests(unittest.TestCase):
+    def test_portability_regressions_run_in_both_python_modes(self):
+        modules = {"tools/test_ci_app_build.py", "tools/test_ci_app_installers.py",
+                   "tools/test_ci_payloads.py", "tools/test_ci_source_checks.py",
+                   "tools/test_ci_portability.py"}
+        with patch.object(checks, "tracked_paths", return_value=modules), \
+                patch.object(checks, "run", return_value="Ran 1 test in 0.001s\nOK") as run, \
+                patch.object(checks, "write_json") as write:
+            checks.helper_tests()
+        self.assertEqual(run.call_count, 2)
+        self.assertNotIn("-S", run.call_args_list[0].args[0])
+        self.assertIn("-S", run.call_args_list[1].args[0])
+        for result in write.call_args.args[1]:
+            self.assertIn("tools/test_ci_portability.py", result["modules"])
+
+    def test_missing_portability_regression_module_fails_before_execution(self):
+        modules = {"tools/test_ci_app_build.py", "tools/test_ci_app_installers.py",
+                   "tools/test_ci_payloads.py", "tools/test_ci_source_checks.py"}
+        with patch.object(checks, "tracked_paths", return_value=modules), \
+                patch.object(checks, "run") as run, \
+                self.assertRaisesRegex(RuntimeError, "test_ci_portability"):
+            checks.helper_tests()
+        run.assert_not_called()
+
+
 class CloudBoundaryTests(unittest.TestCase):
     def test_refuses_a_local_developer_environment(self):
         for env in ({}, {"GITHUB_ACTIONS": "false", "GITHUB_RUN_ID": "1"},
@@ -528,7 +553,7 @@ class PortabilityCoverageTests(unittest.TestCase):
                   "bootstrapTasks": [".trellis/tasks/00-bootstrap-guidelines/task.json"],
                   "installerTasks": [".trellis/tasks/11-17-app-installer-packages/task.json"],
                   "migrationTasks": [checks.MIGRATION + "task.json"],
-                  "runtime": [".trellis/scripts/task.py"],
+                  "runtime": [".trellis/scripts/task.py", *sorted(checks.TRELLIS_METADATA)],
                   "skills": [".agents/skills/trellis-start/SKILL.md"],
                   "platform": [".codex/hooks.json"]}
         tracked = {name for paths in groups.values() for name in paths}
@@ -544,6 +569,15 @@ class PortabilityCoverageTests(unittest.TestCase):
         tracked.add("some-other-record.md")
         errors = checks.portable_manifest_errors(document, tracked, baseline)
         self.assertTrue(any("exactly preserve" in error for error in errors))
+
+    def test_public_metadata_must_remain_named_in_runtime_inventory(self):
+        for metadata in checks.TRELLIS_METADATA:
+            document, tracked, baseline = self.fixture()
+            document["groups"]["runtime"].remove(metadata)
+            with self.subTest(metadata=metadata):
+                errors = checks.portable_manifest_errors(document, tracked, baseline)
+                self.assertTrue(any("runtime omits" in error and metadata in error
+                                    for error in errors))
 
     def test_new_migration_reports_require_manifest_inclusion(self):
         document, tracked, baseline = self.fixture()
@@ -594,7 +628,9 @@ class PublicPrivateClosureTests(unittest.TestCase):
     def test_private_and_generated_paths_are_rejected(self):
         for path in (".tmp_bytecode_block.txt", ".trellis/workspace/dev/journal-1.md",
                      ".trellis/.runtime/sessions/session.json", ".trellis/.developer",
-                     ".trellis/.current-task", "android/local.properties",
+                     ".trellis/.current-task", ".trellis/.agents/session.json",
+                     ".trellis/.ralph-state.json", ".trellis/.agent-log",
+                     ".trellis/.session-id", ".trellis/.plan-log", "android/local.properties",
                      "android/private.keystore", "ohos/signing/private.p12",
                      "build/package.apk", "native/build/host/lib.so",
                      "tools/__pycache__/helper.pyc", "ohos/oh_modules/module/index.ts"):
@@ -604,6 +640,7 @@ class PublicPrivateClosureTests(unittest.TestCase):
     def test_public_source_and_instructions_remain_allowed(self):
         for path in ("native/src/qfli_lua.c", ".trellis/project-progress.json",
                      ".trellis/tasks/task/research/evidence.json", "AGENTS.md",
+                     ".trellis/.version", ".trellis/.template-hashes.json",
                      ".agents/skills/trellis-start/SKILL.md", "tools/ci_source_checks.py"):
             with self.subTest(path=path):
                 self.assertFalse(checks.private_source_path(path))
@@ -622,6 +659,20 @@ class PublicPrivateClosureTests(unittest.TestCase):
             errors = checks.public_closure_errors(tracked, root)
             self.assertTrue(any("missing_dependency" in error for error in errors))
 
+    def test_approved_trellis_metadata_is_required_in_public_closure(self):
+        tracked = checks.REQUIRED_RUNTIME | checks.REQUIRED_SKILLS | checks.REQUIRED_PLATFORM
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in tracked:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("", encoding="utf-8")
+            for metadata in (".trellis/.version", ".trellis/.template-hashes.json"):
+                with self.subTest(metadata=metadata):
+                    self.assertIn(metadata, tracked)
+                    errors = checks.public_closure_errors(tracked - {metadata}, root)
+                    self.assertTrue(any(metadata in error for error in errors))
+
     def test_relative_common_import_must_be_tracked(self):
         tracked = checks.REQUIRED_RUNTIME | checks.REQUIRED_SKILLS | checks.REQUIRED_PLATFORM
         with tempfile.TemporaryDirectory() as temporary:
@@ -637,6 +688,37 @@ class PublicPrivateClosureTests(unittest.TestCase):
 
 
 class ChineseScopeTests(unittest.TestCase):
+    def test_user_chinese_readmes_are_targets_but_english_readme_is_not(self):
+        class Linter:
+            HARD = "hard"
+
+            @staticmethod
+            def Options():
+                return None
+
+            @staticmethod
+            def analyze(content, name, options):
+                analyzed.append(name)
+                return []
+
+        analyzed = []
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("README.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md",
+                         "docs/other.md"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("中文示例\n", encoding="utf-8")
+            with patch.object(checks, "ROOT", root), \
+                    patch.object(checks, "git", side_effect=["", "README.md\ndocs/other.md"]), \
+                    patch.object(checks, "run"), \
+                    patch.object(checks, "load_module", return_value=Linter), \
+                    patch.object(checks, "write_json") as write:
+                checks.chinese_checks()
+        self.assertEqual(analyzed, ["docs/README.zh-CN.md", "docs/README.zh-TW.md",
+                                    "docs/other.md"])
+        self.assertEqual([row["path"] for row in write.call_args.args[1]["files"]], analyzed)
+
     def test_new_and_replaced_lines_are_checked(self):
         self.assertEqual(checks.added_line_numbers("keep\nold\n", "keep\nnew\nadded\n"), {2, 3})
 

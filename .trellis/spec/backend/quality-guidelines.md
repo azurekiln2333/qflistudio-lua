@@ -13,6 +13,17 @@ Application and native delivery contracts are in `application-ci.md` and
 `native-ci.md`. Acceptance requires those workflows on the published candidate
 SHA; a source review is not an execution pass.
 
+Every application-repository checkout in `apps.yml`, `native.yml` and
+`quality.yml` uses `${{ github.event.pull_request.head.sha || github.sha }}`.
+This includes producer jobs, full-history source checks and downstream payload
+verifiers. On pull requests, validate the exact candidate head rather than the
+synthetic merge commit. On push or manual dispatch, validate the event SHA.
+Shared-core checkouts keep the separately approved immutable core pin; the PR
+expression must not replace it. The Source quality acceptance job sets
+`SOURCE_COMMIT` to the same candidate expression and prints that value in its
+step summary. Bind reports and cross-job package verification to the actual
+checked-out candidate, not a different event or merge revision.
+
 Windows host jobs set `git config --global core.longpaths true` in a `pwsh`
 step from `${{ github.workspace }}` before application or sibling checkout.
 The runner-global setting also covers Git dependency checkouts performed by
@@ -104,6 +115,59 @@ fixtures synthetic and avoid reading private profiles or backups.
 The fresh-clone job also loads the portable file inventory, task context and
 seven-session history with the pinned core checkout. Those structural checks
 complement the hook materialization tests; neither substitutes for the other.
+
+### Public Trellis metadata
+
+The December 2 rollout authorizes `.trellis/.version` and
+`.trellis/.template-hashes.json` as public source, not session state. Both files
+must be tracked, named in the portable inventory's `runtime` group, and required
+by the source-quality public closure. The approved version stamp is `0.6.17`.
+The template ledger requires exactly `__version: 2` and a nonempty `hashes`
+object. Every entry uses a canonical repository-relative POSIX file path and a
+lowercase 64-digit SHA-256 value. Reject absolute paths, drive prefixes,
+backslashes, empty/root paths, traversal and noncanonical path spellings.
+
+Ledger entries describe installed template provenance; they are not the public
+clone inventory or a checksum of the edited project tree. The authorized ledger
+includes intentionally excluded platform templates. Do not require those target
+files to be tracked or present, open their private/local contents, or compare
+current project bytes to the template hashes. The portable inventory separately
+names the files that must exist in a clean checkout. Keep all existing runtime,
+session, journal, local configuration, signing and generated-output exclusions
+and ignore probes in force. Publishing these two metadata files authorizes no
+other private state.
+
+`tools/test_ci_portability.py` is a required CI regression module, discovered
+with the other `tools/test_ci_*.py` suites in normal Python and `python -S`.
+Runner fixtures cover valid metadata with absent ignored templates, wrong
+versions/schema/hashes, single-backslash and traversal paths, plus README
+inventory and link rules. `tools/test_ci_source_checks.py` covers required
+metadata membership in the portable and public-closure inventories. These tests
+must not read the excluded templates as fixtures.
+
+### User README and developer-document boundary
+
+Require English `README.md`, Simplified Chinese `docs/README.zh-CN.md`,
+Traditional Chinese `docs/README.zh-TW.md`, and `docs/development.md` in the
+tracked clone. Do not retain the old root Chinese README paths. Each user README
+has 40–100 lines and ends with a literal Markdown link resolving to
+`docs/development.md`. The root README uses `docs/development.md`; the two
+Chinese files use `development.md` relative to `docs/`.
+
+All three READMEs describe the product for users. Keep sibling core checkout and
+vendor-editor instructions out of them. The pinned
+`../qflistudio-core/vendor/re_editor` layout belongs in `docs/development.md`.
+The clone checker enforces that developer location while preserving the Dart
+package name `qfli_studio_core` and the exact core pin in build inputs. Regression
+fixtures cover valid Markdown links, broken targets, missing content/inventory,
+line limits, legacy locations and misplaced developer checkout instructions.
+
+The hosted Chinese gate explicitly includes both `docs/README.zh-*.md` files
+and excludes English `README.md`, including when its language-switch links
+contain Chinese labels. Other changed Chinese Markdown retains the existing
+migration-baseline added/changed-line policy. Preserve the linter self-test,
+hard rules, detailed diagnostics and evidence report; moving the README paths
+must not disable rules or exempt other new Chinese prose.
 
 VM tests retain raw parser diagnostics with `dart:io` stderr output rather than
 `print` or a lint suppression. The quality helper records both streams in its

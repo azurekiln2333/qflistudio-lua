@@ -30,6 +30,14 @@ HOOKS = (
     ".codex/hooks/inject-workflow-state.py",
     ".codex/hooks/inject-subagent-context.py",
 )
+TRELLIS_VERSION = "0.6.17"
+USER_READMES = (
+    "README.md",
+    "docs/README.zh-CN.md",
+    "docs/README.zh-TW.md",
+)
+DEVELOPMENT_DOC = "docs/development.md"
+LEGACY_ROOT_READMES = ("README.zh-CN.md", "README.zh-TW.md")
 
 
 def require(condition: bool, message: str) -> None:
@@ -67,6 +75,8 @@ def check_named_inputs(manifest: dict, tracked: set[str]) -> dict[str, list[str]
             require(not PurePosixPath(path).is_absolute() and ".." not in parts,
                     f"nonportable named path: {path}")
             require(path in tracked and (ROOT / path).is_file(), f"unpublished input: {path}")
+    require({".trellis/.version", ".trellis/.template-hashes.json"} <= set(groups["runtime"]),
+            "portable runtime must name the approved Trellis version and template ledger")
     baseline = set(git("ls-tree", "-r", "--name-only", BASELINE, "--", ".trellis/tasks").splitlines())
     require(len(baseline) == 185 and set(groups["baselineTasks"]) == baseline,
             "baseline task inventory must match all 185 original paths")
@@ -83,9 +93,84 @@ def check_named_inputs(manifest: dict, tracked: set[str]) -> dict[str, list[str]
         require(not path.startswith((".trellis/workspace/", ".trellis/.runtime/")),
                 f"private journal/runtime published: {path}")
         require(path not in (".trellis/.developer", ".trellis/.current-task",
-                             ".trellis/.template-hashes.json", ".trellis/.version",
                              ".tmp_bytecode_block.txt"), f"private state published: {path}")
     return groups
+
+
+def trellis_metadata_errors(version_text: str, ledger: object) -> list[str]:
+    """Validate the public version stamp and schema-2 hash ledger shape.
+
+    Ledger hashes describe template files but do not prove those files belong
+    to the portable clone. Some recorded templates remain intentionally local.
+    """
+    errors = []
+    if version_text.strip() != TRELLIS_VERSION:
+        errors.append("Trellis version stamp must match the approved release")
+    if not isinstance(ledger, dict) or set(ledger) != {"__version", "hashes"}:
+        return errors + ["Trellis template ledger must use schema 2"]
+    if ledger.get("__version") != 2 or not isinstance(ledger.get("hashes"), dict):
+        return errors + ["Trellis template ledger must use schema 2"]
+    hashes = ledger["hashes"]
+    if not hashes:
+        errors.append("Trellis template ledger must contain entries")
+    for path, digest in hashes.items():
+        if not isinstance(path, str) or not path or "\\" in path:
+            errors.append("Trellis template ledger contains a nonportable path")
+            continue
+        pure = PurePosixPath(path)
+        if (not pure.parts or pure.is_absolute() or re.match(r"^[A-Za-z]:", path)
+                or ".." in pure.parts or str(pure) != path):
+            errors.append("Trellis template ledger contains a nonportable path")
+        if (not isinstance(digest, str)
+                or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
+            errors.append("Trellis template ledger contains an invalid SHA-256 value")
+    return errors
+
+
+def check_trellis_metadata() -> None:
+    version = text(".trellis/.version")
+    ledger = json.loads(text(".trellis/.template-hashes.json"))
+    errors = trellis_metadata_errors(version, ledger)
+    require(not errors, "; ".join(errors))
+
+
+def readme_layout_errors(tracked: set[str], documents: dict[str, str]) -> list[str]:
+    errors = []
+    required = {*USER_READMES, DEVELOPMENT_DOC}
+    missing = required - tracked
+    if missing:
+        errors.append(f"User README/developer-document inventory is incomplete: {sorted(missing)}")
+    if any(path in tracked for path in LEGACY_ROOT_READMES):
+        errors.append("Chinese user READMEs must live under docs/")
+    for path in USER_READMES:
+        content = documents.get(path)
+        if content is None:
+            errors.append(f"User README content is missing: {path}")
+            continue
+        if "../qflistudio-core" in content or "../qfli_studio_core" in content:
+            errors.append("User README must not require a developer sibling checkout")
+        lines = content.splitlines()
+        if not 40 <= len(lines) <= 100:
+            errors.append("User README must contain 40 to 100 lines")
+        if not lines:
+            errors.append("User README is empty")
+            continue
+        match = re.search(r"\[[^]]+\]\(([^)]+)\)\s*$", lines[-1])
+        if match is None:
+            errors.append("User README must end with its developer documentation link")
+            continue
+        target = match.group(1)
+        resolved = (PurePosixPath(path).parent / target)
+        if (PurePosixPath(target).is_absolute() or ".." in resolved.parts
+                or resolved.as_posix() != DEVELOPMENT_DOC):
+            errors.append("User README developer link must resolve to docs/development.md")
+    return errors
+
+
+def check_readme_layout(tracked: set[str]) -> None:
+    documents = {path: text(path) for path in USER_READMES if path in tracked}
+    errors = readme_layout_errors(tracked, documents)
+    require(not errors, "; ".join(errors))
 
 
 def check_runtime(groups: dict[str, list[str]], tracked: set[str]) -> None:
@@ -207,8 +292,8 @@ def check_core_layout() -> None:
         require("../qflistudio-core" in data and "../qfli_studio_core" not in data,
                 f"core declaration path drift: {path}")
         require("qfli_studio_core:" in data, f"Dart package identity changed: {path}")
-    for path in ("README.md", "README.zh-CN.md", "README.zh-TW.md"):
-        require("../qflistudio-core/vendor/re_editor" in text(path), f"README checkout drift: {path}")
+    require("../qflistudio-core/vendor/re_editor" in text(DEVELOPMENT_DOC),
+            "developer documentation must identify the pinned sibling editor")
     for path in ("tool/lua_content/audit_original_lua_content.dart", "tools/inspect_lua_hap.py",
                  "test/content_import_workflow_test.dart", "test/lua_catalog_audit_test.dart",
                  "test/script_acceptance_test.dart"):
@@ -255,6 +340,8 @@ def main() -> int:
     check_runtime(groups, tracked)
     count, empty = check_context(tracked)
     check_core_layout()
+    check_trellis_metadata()
+    check_readme_layout(tracked)
     check_progress()
     print(json.dumps({"schemaVersion": 1, "status": "passed", "coreCommit": CORE_COMMIT,
                       "baselineTaskFiles": 185, "contextEntries": count,
