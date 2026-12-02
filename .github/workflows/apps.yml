@@ -149,6 +149,7 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python
+            git
       - name: Build and test the Windows Script prerequisite
         if: matrix.platform == 'windows'
         shell: msys2 {0}
