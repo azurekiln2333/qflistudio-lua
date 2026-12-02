@@ -34,6 +34,26 @@ def put(root, name, data):
     return path
 
 
+def ohos_hap_bytes(*, bundle_name=ci.OHOS_BUNDLE_NAME, module_name="entry",
+                   pack_info_module="entry", payload=b"flutter payload"):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("module.json", json.dumps({"app": {"bundleName": bundle_name}}))
+        archive.writestr("pack.info", json.dumps({"summary": {"app": {
+            "bundleName": bundle_name, "moduleName": pack_info_module}}}))
+        archive.writestr("entry/resources/payload.bin", payload)
+    return buffer.getvalue()
+
+
+def ohos_app_bytes(embedded_hap, *, bundle_name=ci.OHOS_BUNDLE_NAME):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("pack.info", json.dumps({"summary": {"app": {
+            "bundleName": bundle_name}}}))
+        archive.writestr("entry-default-unsigned.hap", embedded_hap)
+    return buffer.getvalue()
+
+
 class PayloadTests(unittest.TestCase):
     def capture(self, root, **overrides):
         root = root.resolve()
@@ -360,10 +380,23 @@ class PayloadTests(unittest.TestCase):
                     member = tarfile.TarInfo("bundle/application")
                     member.size = 7
                     archive.addfile(member, io.BytesIO(b"payload"))
-            elif path.suffix in (".apk", ".aab", ".hap", ".ipa"):
+            elif path.suffix in (".apk", ".aab", ".hap", ".app", ".ipa"):
                 with zipfile.ZipFile(path, "w") as archive:
-                    entry = "Payload/Runner.app/Info.plist" if path.suffix == ".ipa" else "application"
-                    archive.writestr(entry, plistlib.dumps({"CFBundleIdentifier": "fixture"}))
+                    if platform == "ohos":
+                        if path.suffix == ".hap":
+                            archive.writestr("module.json", json.dumps({"app": {
+                                "bundleName": ci.OHOS_BUNDLE_NAME}}))
+                            archive.writestr("pack.info", json.dumps({"summary": {"app": {
+                                "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "entry"}}}))
+                            archive.writestr("entry/resources/payload.bin", b"fixture payload")
+                        else:
+                            archive.writestr("pack.info", json.dumps({"summary": {"app": {
+                                "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "entry"}}}))
+                            archive.writestr("entry-default-unsigned.hap",
+                                             ohos_hap_bytes(payload=b"fixture payload"))
+                    else:
+                        entry = "Payload/Runner.app/Info.plist" if path.suffix == ".ipa" else "application"
+                        archive.writestr(entry, plistlib.dumps({"CFBundleIdentifier": "fixture"}))
             elif path.suffix == ".dmg":
                 path.write_bytes(b"image" + b"koly" + bytes(508))
             else:
@@ -409,6 +442,13 @@ class PayloadTests(unittest.TestCase):
                         kind=kind, platform=platform, arch=arch, source=SOURCE, run_id=RUN,
                         toolchain={"compiler": "fixture"})
             report = ci.verify_set(downloaded, "apps", SOURCE, RUN)
+            ohos = next(row for row in report["artifacts"] if row["platform"] == "ohos")
+            self.assertEqual(ohos["packages"], [
+                "entry-default-unsigned.hap", "ohos-default-unsigned.app"])
+            self.assertTrue(ohos["ohos_app"]["embedded_hap_payload_matches"])
+            self.assertTrue(ohos["ohos_app"]["app_pack_info_matches_embedded_hap"])
+            self.assertEqual(ohos["ohos_app"]["payload_comparison"],
+                             "all_hap_member_sha256_except_root_pack.info")
             self.assertEqual(len(report["artifacts"]), 23)
             self.assertTrue(all(row.get("downstream_installation", "not_run") == "not_run"
                                 for row in report["artifacts"]))
@@ -485,21 +525,95 @@ class PayloadTests(unittest.TestCase):
         self.assertTrue(verify.startswith("        if: always()\n"))
         self.assertIn("      - name: Retain downstream acceptance evidence\n        if: always()\n", job)
 
+    def test_workflow_checkouts_bind_application_to_pr_head_and_core_to_fixed_pin(self):
+        head_ref = "${{ github.event.pull_request.head.sha || github.sha }}"
+        expected_core = "8e031313ffc8d531c5a6b4d131f721f35da04c86"
+        for workflow in ("apps", "native"):
+            with self.subTest(workflow=workflow):
+                text = (ci.ROOT / f".github/workflows/{workflow}.yml").read_text(encoding="utf-8")
+                lines = text.splitlines()
+                blocks = []
+                for index, line in enumerate(lines):
+                    if "uses: actions/checkout@" not in line:
+                        continue
+                    start = index
+                    while start > 0 and not lines[start].startswith("      - "):
+                        start -= 1
+                    end = index + 1
+                    while end < len(lines) and not lines[end].startswith("      - "):
+                        end += 1
+                    blocks.append("\n".join(lines[start:end]))
+                self.assertTrue(blocks, f"{workflow} has no source checkout")
+                app_checkouts = [block for block in blocks
+                                 if "repository: azurekiln2333/qflistudio-core" not in block]
+                core_checkouts = [block for block in blocks
+                                  if "repository: azurekiln2333/qflistudio-core" in block]
+                self.assertTrue(app_checkouts)
+                if workflow == "apps":
+                    self.assertTrue(core_checkouts)
+                else:
+                    self.assertFalse(core_checkouts)
+                for block in app_checkouts:
+                    self.assertEqual(re.findall(r"(?m)^          ref: (.+)$", block), [head_ref])
+                for block in core_checkouts:
+                    self.assertEqual(re.findall(r"(?m)^          ref: (.+)$", block), [expected_core])
+
+    def test_release_artifact_manifest_matches_real_application_jobs(self):
+        manifest = json.loads((ci.ROOT / ".github/release-artifacts.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["schema"], 1)
+        self.assertEqual(manifest["branch"], "main")
+        self.assertEqual(manifest["android"], {
+            "workflow": "apps.yml", "artifact": "app-android-universal",
+            "files": ["*.apk"], "applicationId": "com.azurekiln.qfli.script"})
+        self.assertEqual(manifest["ohos"], {
+            "workflow": "apps.yml", "artifact": "app-ohos-arm64-v8a",
+            "bundleName": "com.azurekiln.qfli.script",
+            "hap": ["*.hap"], "app": ["*.app"]})
+        workflow = (ci.ROOT / ".github/workflows/apps.yml").read_text(encoding="utf-8")
+        self.assertIn("name: app-${{ matrix.platform }}-${{ matrix.arch }}", workflow)
+        self.assertIn("{platform: android, arch: universal", workflow)
+        self.assertIn("{platform: ohos, arch: arm64-v8a", workflow)
+
+    def test_download_verification_source_is_checked_out_head_not_event_merge_sha(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            downloaded, report, summary = root / "downloaded", root / "report.json", root / "summary.md"
+            downloaded.mkdir()
+            merge_sha = "b" * 40
+            environment = {"GITHUB_ACTIONS": "true", "GITHUB_SHA": merge_sha,
+                           "GITHUB_RUN_ID": RUN, "GITHUB_STEP_SUMMARY": str(summary)}
+            with patch.object(ci, "ROOT", root), \
+                    patch.object(ci.subprocess, "check_output", return_value=SOURCE) as check_output, \
+                    patch.dict("os.environ", environment, clear=True), patch("sys.argv", [
+                        "ci_payloads.py", "verify-set", "--workflow", "apps",
+                        "--directory", str(downloaded), "--report", str(report)]):
+                with self.assertRaises(FileNotFoundError):
+                    ci.main()
+            check_output.assert_called_once_with(["git", "rev-parse", "--verify", "HEAD"],
+                                                 cwd=root, text=True)
+            evidence = json.loads(report.read_text(encoding="utf-8"))
+            self.assertEqual(evidence["source_commit"], SOURCE)
+            self.assertNotEqual(evidence["source_commit"], merge_sha)
+
     def test_cli_verification_failure_retains_source_bound_evidence_and_raises(self):
         for workflow in ("apps", "native"):
             with self.subTest(workflow=workflow), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 downloaded, report, summary = root / "downloaded", root / "report.json", root / "summary.md"
                 downloaded.mkdir()
-                environment = {"GITHUB_ACTIONS": "true", "GITHUB_SHA": SOURCE,
+                merge_sha = "b" * 40
+                environment = {"GITHUB_ACTIONS": "true", "GITHUB_SHA": merge_sha,
                                "GITHUB_RUN_ID": RUN, "GITHUB_STEP_SUMMARY": str(summary)}
-                with patch.dict("os.environ", environment, clear=True), patch("sys.argv", [
+                with patch.object(ci, "ROOT", root), \
+                        patch.object(ci.subprocess, "check_output", return_value=SOURCE), \
+                        patch.dict("os.environ", environment, clear=True), patch("sys.argv", [
                         "ci_payloads.py", "verify-set", "--workflow", workflow,
                         "--directory", str(downloaded), "--report", str(report)]):
                     with self.assertRaises(FileNotFoundError):
                         ci.main()
                 evidence = json.loads(report.read_text(encoding="utf-8"))
                 self.assertEqual(evidence["source_commit"], SOURCE)
+                self.assertNotEqual(evidence["source_commit"], merge_sha)
                 self.assertEqual(evidence["github_run_id"], RUN)
                 self.assertEqual(evidence["workflow"], workflow)
                 self.assertEqual(evidence["verification"], "failed")
@@ -518,7 +632,8 @@ class PayloadTests(unittest.TestCase):
                            "GITHUB_RUN_ID": RUN, "GITHUB_STEP_SUMMARY": str(summary)}
             with patch.dict("os.environ", environment, clear=True), patch("sys.argv", [
                     "ci_payloads.py", "verify-set", "--workflow", "native", "--directory", str(root),
-                    "--report", str(report)]), patch.object(ci, "verify_set", return_value=expected) as verify:
+                    "--report", str(report)]), patch.object(ci, "checkout_source_commit", return_value=SOURCE), \
+                    patch.object(ci, "verify_set", return_value=expected) as verify:
                 ci.main()
             verify.assert_called_once_with(root, "native", SOURCE, RUN)
             self.assertEqual(json.loads(report.read_text(encoding="utf-8")), expected)

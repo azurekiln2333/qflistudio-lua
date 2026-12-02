@@ -19,7 +19,8 @@ import zipfile
 
 import ci_app_installers as installers
 import ci_payloads as payloads
-from inspect_lua_hap import CORE_ASSETS, REQUIRED_EXPORTS, core_source_binding, elf_info
+from inspect_lua_hap import (CORE_ASSETS, OHOS_BUNDLE_NAME, REQUIRED_EXPORTS,
+                            core_source_binding, elf_info, inspect_ohos_app)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -681,13 +682,21 @@ def collect(args, manifest, core):
         inventories.append(inspect_mobile(path, args, core, ["arm64-v8a", "armeabi-v7a", "x86_64"]))
         pending.append(path)
     elif args.platform == "ohos":
-        choices = [ROOT / "build/ohos/hap/entry-default-unsigned.hap",
-                   ROOT / "ohos/entry/build/default/outputs/default/entry-default-unsigned.hap"]
-        path = next((p for p in choices if p.is_file()), None)
-        if path is None:
+        hap_candidates = [ROOT / "build/ohos/hap/entry-default-unsigned.hap",
+                          ROOT / "ohos/entry/build/default/outputs/default/entry-default-unsigned.hap"]
+        hap = next((path for path in hap_candidates if path.is_file()), None)
+        if hap is None:
             raise RuntimeError("Flutter did not produce an unsigned HAP")
-        inventories.append(inspect_mobile(path, args, core, ["arm64-v8a"]))
-        pending.append(path)
+        app_candidates = [ROOT / "ohos/build/outputs/default/ohos-default-unsigned.app",
+                          ROOT / "build/ohos/app/ohos-default-unsigned.app"]
+        apps = [path for path in app_candidates if path.is_file()]
+        if len(apps) != 1:
+            raise RuntimeError(f"Hvigor must produce exactly one unsigned APP, found {len(apps)}")
+        app = apps[0]
+        required_file(app)
+        inventories.append(inspect_mobile(hap, args, core, ["arm64-v8a"]))
+        inventories.append(inspect_ohos_app(app, hap, OHOS_BUNDLE_NAME))
+        pending.extend((hap, app))
     elif args.platform == "web":
         bundle = ROOT / "build/web"
         for name in ("index.html", "main.dart.js", "flutter_bootstrap.js", "assets/AssetManifest.bin"):
@@ -728,11 +737,12 @@ def collect(args, manifest, core):
                     reports=reports, work=Path(work), version=version, run=run, root=ROOT)
             receipts += [receipt(staging / report["file"]) for report in created]
         elif args.platform in ("android", "ohos"):
-            # The AAB is a store upload bundle. A device cannot install it directly.
+            # Android AAB is a store upload bundle. OHOS HAP/APP remain unsigned.
+            excluded = {".aab"} if args.platform == "android" else set()
             created = [{"file": source.name, "format": source.suffix[1:],
                         "verification": "package_inspected_installation_not_run",
                         "signing": SIGNING[args.platform], "installation": "not_run"}
-                       for source in pending if source.suffix != ".aab"]
+                       for source in pending if source.suffix not in excluded]
         write_json(reports / "installer-inspection.json", created)
         # All outputs are complete before their final directory becomes uploadable.
         shutil.move(str(staging), packages)
@@ -785,6 +795,14 @@ def build(args, manifest):
             # Preserve all APK ABI objects before Gradle starts the AAB variant.
             manifest["intermediate_payloads"] = {"native": payloads.capture_app_native(
                 ROOT, args.platform, args.arch, manifest, phase="split_apk_complete_before_aab")}
+    if args.platform == "ohos":
+        # Reuse Flutter's prepared project without cleaning or changing signing.
+        # Build a real APP through Hvigor, not a renamed standalone HAP.
+        run(["hvigorw", "assembleApp", "--mode", "project", "-p", "product=default",
+             "-p", "buildMode=release", "-p", "TARGET_PLATFORM=ohos-arm64",
+             "-p", "FLUTTER_TARGET=lib/main.dart", "-p", "TREE_SHAKE_ICONS=true",
+             "-p", "TRACK_WIDGET_CREATION=true", "-p", "DART_OBFUSCATION=false",
+             "--no-daemon"], reports / "build-app.log", cwd=ROOT / "ohos", env=build_env)
     # Preserve actual compiler outputs before installer scratch/install cleanup.
     # A capture failure prevents application-package publication from this job.
     manifest["intermediate_payloads"] = payloads.capture_app(

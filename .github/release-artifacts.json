@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "branch": "main",
+  "android": {
+    "workflow": "apps.yml",
+    "artifact": "app-android-universal",
+    "files": ["*.apk"],
+    "applicationId": "com.azurekiln.qfli.script"
+  },
+  "ohos": {
+    "workflow": "apps.yml",
+    "artifact": "app-ohos-arm64-v8a",
+    "bundleName": "com.azurekiln.qfli.script",
+    "hap": ["*.hap"],
+    "app": ["*.app"]
+  }
+}

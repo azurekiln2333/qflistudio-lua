@@ -1,6 +1,7 @@
 """Inspect an actual Script HAP; never substitute source settings for payload proof."""
 import argparse
 import hashlib
+import io
 import json
 import pathlib
 import re
@@ -36,6 +37,7 @@ CORE_ASSETS = (
     "assets/content/examples.json",
     "assets/tutorials/lua.json",
 )
+OHOS_BUNDLE_NAME = "com.azurekiln.qfli.script"
 
 
 def digest(data):
@@ -130,6 +132,105 @@ def inspect_asset(archive, names, key, source, result):
     receipt["sourceMatches"] = receipt["expectedSha256"] == receipt["sha256"]
     if receipt["expectedSha256"] is not None and not receipt["sourceMatches"]:
         result["issues"].append(f"Stale bundled asset: {key}")
+
+
+def _ohos_archive_hashes(archive):
+    """Read actual members, rejecting ambiguous or unsafe package inventories."""
+    members = archive.infolist()
+    if len({item.filename for item in members}) != len(members):
+        raise RuntimeError("OHOS package contains duplicate entries")
+    if not members or archive.testzip() is not None:
+        raise RuntimeError("OHOS package ZIP failed integrity check")
+    hashes = {}
+    for item in members:
+        name = item.filename.rstrip("/") if item.is_dir() else item.filename
+        path = pathlib.PurePosixPath(name)
+        if (not name or path.is_absolute() or path.as_posix() != name
+                or ".." in path.parts or "\\" in name or ":" in name):
+            raise RuntimeError(f"Unsafe OHOS package entry: {item.filename!r}")
+        if (item.external_attr >> 16) & 0o170000 == 0o120000:
+            raise RuntimeError("OHOS package contains a symbolic link")
+        if (path.name.lower() in ("signature", "certificate", "app-signature", "app-certificate")
+                or name.upper().startswith("META-INF/")
+                and name.upper().endswith((".RSA", ".DSA", ".EC", ".SF", ".P7B", ".SIG", ".CERT"))):
+            raise RuntimeError("Unsigned OHOS package contains signature metadata")
+        if not item.is_dir():
+            with archive.open(item) as stream:
+                hashes[item.filename] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return hashes
+
+
+def _ohos_bundle_names(value):
+    """Find bundleName declarations inside published APP pack.info metadata."""
+    if isinstance(value, dict):
+        return ([value["bundleName"]] if "bundleName" in value else []) + [
+            name for child in value.values() for name in _ohos_bundle_names(child)]
+    if isinstance(value, list):
+        return [name for child in value for name in _ohos_bundle_names(child)]
+    return []
+
+
+def inspect_ohos_app(app_path, hap_path, expected_bundle_name):
+    """Compare the standalone and APP-embedded HAP, except packer-owned pack.info."""
+    app_path, hap_path = pathlib.Path(app_path), pathlib.Path(hap_path)
+
+    def module_bundle_name(archive, hashes, member):
+        if member not in hashes:
+            raise RuntimeError(f"OHOS HAP is missing {member}")
+        metadata = json.loads(archive.read(member))
+        app = metadata.get("app") if isinstance(metadata, dict) else None
+        name = app.get("bundleName") if isinstance(app, dict) else None
+        if name != expected_bundle_name:
+            raise RuntimeError(f"Unexpected OHOS bundleName in {member}: {name!r}")
+        return name
+
+    try:
+        with zipfile.ZipFile(hap_path) as standalone:
+            standalone_hashes = _ohos_archive_hashes(standalone)
+            name = module_bundle_name(standalone, standalone_hashes, "module.json")
+        with zipfile.ZipFile(app_path) as app_archive:
+            app_hashes = _ohos_archive_hashes(app_archive)
+            if "pack.info" not in app_hashes:
+                raise RuntimeError("OHOS APP is missing pack.info")
+            pack_info = json.loads(app_archive.read("pack.info"))
+            identities = _ohos_bundle_names(pack_info)
+            if not identities or any(value != expected_bundle_name for value in identities):
+                raise RuntimeError("OHOS APP pack.info bundleName differs from the approved application")
+            embedded_haps = [member for member in app_hashes if member.lower().endswith(".hap")]
+            if len(embedded_haps) != 1 or any(member.lower().endswith(".hsp") for member in app_hashes):
+                raise RuntimeError("OHOS APP must contain exactly one HAP and no HSP")
+            embedded_name = embedded_haps[0]
+            embedded_bytes = app_archive.read(embedded_name)
+        with zipfile.ZipFile(io.BytesIO(embedded_bytes)) as embedded:
+            embedded_hashes = _ohos_archive_hashes(embedded)
+            module_bundle_name(embedded, embedded_hashes, "module.json")
+            if "pack.info" not in embedded_hashes:
+                raise RuntimeError("OHOS APP HAP is missing pack.info")
+            embedded_pack_info = json.loads(embedded.read("pack.info"))
+            embedded_identities = _ohos_bundle_names(embedded_pack_info)
+            if not embedded_identities or any(value != expected_bundle_name for value in embedded_identities):
+                raise RuntimeError("OHOS APP HAP pack.info bundleName differs from the approved application")
+            if app_hashes["pack.info"] != embedded_hashes["pack.info"]:
+                raise RuntimeError("OHOS APP and embedded HAP pack.info contents differ")
+    except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError, KeyError) as error:
+        raise RuntimeError(f"Invalid OHOS HAP/APP package: {error}") from error
+    # The official APP packer rewrites only this root metadata member in each HAP.
+    standalone_payload = {key: value for key, value in standalone_hashes.items() if key != "pack.info"}
+    embedded_payload = {key: value for key, value in embedded_hashes.items() if key != "pack.info"}
+    if embedded_payload != standalone_payload:
+        raise RuntimeError("OHOS APP HAP payload differs from the standalone HAP outside pack.info")
+    return {
+        "app": app_path.name, "app_bytes": app_path.stat().st_size,
+        "app_sha256": digest(app_path.read_bytes()), "hap": hap_path.name,
+        "hap_bytes": hap_path.stat().st_size, "hap_sha256": digest(hap_path.read_bytes()),
+        "bundleName": name, "embedded_hap": embedded_name,
+        "embedded_hap_payload_matches": True, "payload_members": len(standalone_payload),
+        "payload_comparison": "all_hap_member_sha256_except_root_pack.info",
+        "app_pack_info_sha256": app_hashes["pack.info"],
+        "embedded_pack_info_sha256": embedded_hashes["pack.info"],
+        "app_pack_info_matches_embedded_hap": True,
+        "embedded_hap_bytes": len(embedded_bytes), "embedded_hap_sha256": digest(embedded_bytes),
+    }
 
 
 def elf_info(data):

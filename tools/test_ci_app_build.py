@@ -1,6 +1,7 @@
 """Regression tests for package rejection and non-destructive CI boundaries."""
 
 import argparse
+import io
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,30 @@ from unittest.mock import patch
 import zipfile
 
 import ci_app_build as ci
+
+
+def ohos_hap(*, bundle_name=ci.OHOS_BUNDLE_NAME, pack_info=None, payload=b"verified flutter payload"):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("module.json", json.dumps({"app": {"bundleName": bundle_name}}))
+        archive.writestr("pack.info", json.dumps(pack_info or {"summary": {"app": {
+            "bundleName": bundle_name}}}))
+        archive.writestr("entry/resources/payload.bin", payload)
+    return buffer.getvalue()
+
+
+def ohos_app(embedded_hap, *, bundle_name=None, pack_info=None):
+    with zipfile.ZipFile(io.BytesIO(embedded_hap)) as embedded:
+        metadata = embedded.read("pack.info")
+    if pack_info is not None:
+        metadata = json.dumps(pack_info).encode("utf-8")
+    elif bundle_name is not None:
+        metadata = json.dumps({"summary": {"app": {"bundleName": bundle_name}}}).encode("utf-8")
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("pack.info", metadata)
+        archive.writestr("entry-default-unsigned.hap", embedded_hap)
+    return buffer.getvalue()
 
 
 _FLUTTER_DARWIN_X64_DART_URL = (
@@ -605,6 +630,48 @@ class ApplicationPackageTests(unittest.TestCase):
                                 ci.unsigned_ohos_profile()
                 self.assertEqual(path.read_bytes(), before)
 
+    def test_ohos_build_runs_flutter_hap_then_pinned_sdk_hvigor_assemble_app(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=root / "artifact",
+                                      flutter_root=root / "sdk")
+            events = []
+
+            def command(argv, log, **kwargs):
+                events.append((argv, log, kwargs))
+                return ""
+
+            with (
+                patch.object(ci, "ROOT", root),
+                patch.object(ci, "unsigned_ohos_profile") as profile,
+                patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]),
+                patch.object(ci, "core_source_binding", return_value=(root, {})),
+                patch.object(ci, "run", side_effect=command),
+                patch.object(ci.payloads, "capture_app", return_value={"native": "fixture"}),
+                patch.object(ci, "collect", side_effect=lambda *unused: events.append("collect")),
+            ):
+                ci.build(args, {})
+            profile.assert_called_once_with()
+            self.assertEqual(events[-1], "collect")
+            flutter_calls = [row for row in events if isinstance(row, tuple)
+                             and row[0][:3] == [ci.flutter(args), "build", "hap"]]
+            self.assertEqual(len(flutter_calls), 1)
+            app_calls = [row for row in events if isinstance(row, tuple)
+                         and row[0][:2] == ["hvigorw", "assembleApp"]]
+            self.assertEqual(len(app_calls), 1)
+            argv, log, options = app_calls[0]
+            self.assertEqual(argv, [
+                "hvigorw", "assembleApp", "--mode", "project", "-p", "product=default",
+                "-p", "buildMode=release", "-p", "TARGET_PLATFORM=ohos-arm64",
+                "-p", "FLUTTER_TARGET=lib/main.dart", "-p", "TREE_SHAKE_ICONS=true",
+                "-p", "TRACK_WIDGET_CREATION=true", "-p", "DART_OBFUSCATION=false",
+                "--no-daemon"])
+            self.assertEqual(log, args.output / "reports/build-app.log")
+            self.assertEqual(options["cwd"], root / "ohos")
+            self.assertEqual(options["env"]["FLUTTER_OHOS_STORAGE_BASE_URL"],
+                             ci.FLUTTER_OHOS_STORAGE_BASE_URL)
+            self.assertEqual(app_calls[0][0][0:2], ["hvigorw", "assembleApp"])
+
     def test_macos_build_requires_ad_hoc_embedded_framework_signing(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -918,6 +985,43 @@ class ApplicationPackageTests(unittest.TestCase):
                                         "application_version": "2.3.4+56"})
             self.assertFalse((output / "reports/installer-inspection.json").exists())
 
+    def test_ohos_app_inspector_compares_all_hap_bytes_except_packer_owned_pack_info(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            standalone = root / "entry-default-unsigned.hap"
+            app = root / "ohos-default-unsigned.app"
+            standalone.write_bytes(ohos_hap(pack_info={"summary": {"app": {
+                "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "standalone"}}}))
+            embedded = ohos_hap(pack_info={"summary": {"app": {
+                "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "assembled"}}})
+            app.write_bytes(ohos_app(embedded))
+            report = ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+            self.assertTrue(report["embedded_hap_payload_matches"])
+            self.assertEqual(report["payload_comparison"],
+                             "all_hap_member_sha256_except_root_pack.info")
+            self.assertEqual(report["app_pack_info_sha256"], report["embedded_pack_info_sha256"])
+            app.write_bytes(ohos_app(embedded, pack_info={"summary": {"app": {
+                "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "changed-inventory"}}}))
+            with self.assertRaisesRegex(RuntimeError, "pack.info contents differ"):
+                ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+
+            app.write_bytes(ohos_app(ohos_hap(payload=b"tampered")))
+            with self.assertRaisesRegex(RuntimeError, "payload differs from the standalone HAP"):
+                ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+            app.write_bytes(ohos_app(embedded, bundle_name="com.example.wrong"))
+            with self.assertRaisesRegex(RuntimeError, "pack.info bundleName"):
+                ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+            wrong_inner = ohos_hap(
+                bundle_name="com.example.wrong",
+                pack_info={"summary": {"app": {"bundleName": ci.OHOS_BUNDLE_NAME}}},
+            )
+            app.write_bytes(ohos_app(wrong_inner))
+            with self.assertRaisesRegex(RuntimeError, "Unexpected OHOS bundleName"):
+                ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+            app.write_bytes(ohos_app(embedded)[:-22])
+            with self.assertRaises((RuntimeError, zipfile.BadZipFile)):
+                ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+
     def test_mobile_packages_are_listed_as_installers_without_the_store_bundle(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -925,18 +1029,21 @@ class ApplicationPackageTests(unittest.TestCase):
             abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
             sources = [f"build/app/outputs/flutter-apk/app-{abi}-release.apk" for abi in abis]
             sources += ["build/app/outputs/bundle/release/app-release.aab",
-                        "build/ohos/hap/entry-default-unsigned.hap", "sdk/build-tools/35.0.0/zipalign"]
+                        "build/ohos/hap/entry-default-unsigned.hap",
+                        "ohos/build/outputs/default/ohos-default-unsigned.app",
+                        "sdk/build-tools/35.0.0/zipalign"]
             for name in sources:
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_bytes(name.encode("ascii"))
             expected = {"android": [f"app-{abi}-release.apk" for abi in abis],
-                        "ohos": ["entry-default-unsigned.hap"]}
+                        "ohos": ["entry-default-unsigned.hap", "ohos-default-unsigned.app"]}
             for platform, names in expected.items():
                 output = root / "artifacts" / platform
                 (output / "reports").mkdir(parents=True)
                 args = argparse.Namespace(platform=platform, arch="fixture", output=output)
                 manifest = {}
-                with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_mobile", return_value={}):
+                with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_mobile", return_value={}), \
+                        patch.object(ci, "inspect_ohos_app", return_value={"embedded_hap_payload_matches": True}):
                     with patch.object(ci, "run", return_value=""):
                         with patch.dict(os.environ, {"ANDROID_HOME": str(root / "sdk")}):
                             with patch.object(ci.installers, "create") as create:
@@ -952,6 +1059,87 @@ class ApplicationPackageTests(unittest.TestCase):
                 report = json.loads((output / "reports/installer-inspection.json").read_text())
                 self.assertEqual([(item["file"], item["signing"], item["installation"]) for item in report],
                                  [(name, ci.SIGNING[platform], "not_run") for name in names])
+
+    def test_ohos_collection_requires_one_nonempty_app_and_withholds_packages(self):
+        cases = (
+            ("missing", (), "found 0"),
+            ("ambiguous", ("ohos/build/outputs/default/ohos-default-unsigned.app",
+                            "build/ohos/app/ohos-default-unsigned.app"), "found 2"),
+            ("empty", ("ohos/build/outputs/default/ohos-default-unsigned.app",),
+             "Missing or empty application file"),
+        )
+        for label, app_paths, error in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "pubspec.yaml").write_text("version: 1.0.0+1\n", encoding="utf-8")
+                hap = root / "build/ohos/hap/entry-default-unsigned.hap"
+                hap.parent.mkdir(parents=True)
+                hap.write_bytes(b"fixture HAP")
+                for app_path in app_paths:
+                    path = root / app_path
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"" if label == "empty" else b"fixture APP")
+
+                output = root / "artifacts/app-ohos-arm64-v8a"
+                (output / "reports").mkdir(parents=True)
+                args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=output)
+                manifest = {"packages": [], "installers": [], "application_package": False}
+                with patch.object(ci, "ROOT", root):
+                    with self.assertRaisesRegex(RuntimeError, error):
+                        ci.collect(args, manifest, root)
+
+                self.assertFalse((output / "packages").exists())
+                self.assertEqual(manifest["packages"], [])
+                self.assertEqual(manifest["installers"], [])
+                self.assertFalse(manifest["application_package"])
+
+    def test_ohos_collection_accepts_the_relocated_app_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "pubspec.yaml").write_text("version: 1.0.0+1\n", encoding="utf-8")
+            hap = root / "build/ohos/hap/entry-default-unsigned.hap"
+            hap.parent.mkdir(parents=True)
+            hap.write_bytes(b"fixture HAP")
+            app = root / "build/ohos/app/ohos-default-unsigned.app"
+            app.parent.mkdir(parents=True)
+            app.write_bytes(b"fixture APP")
+            output = root / "artifacts/app-ohos-arm64-v8a"
+            (output / "reports").mkdir(parents=True)
+            args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=output)
+            manifest = {"packages": [], "installers": [], "application_package": False}
+            with patch.object(ci, "ROOT", root), \
+                    patch.object(ci, "inspect_mobile", return_value={}), \
+                    patch.object(ci, "inspect_ohos_app", return_value={"embedded_hap_payload_matches": True}):
+                ci.collect(args, manifest, root)
+
+            self.assertEqual([Path(row["path"]).name for row in manifest["packages"]],
+                             ["entry-default-unsigned.hap", "ohos-default-unsigned.app"])
+            self.assertTrue(manifest["application_package"])
+            self.assertTrue((output / "packages/ohos-default-unsigned.app").is_file())
+
+    def test_ohos_collection_withholds_packages_when_app_payload_is_bad(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "pubspec.yaml").write_text("version: 1.0.0+1\n", encoding="utf-8")
+            hap = ohos_hap(payload=b"standalone payload")
+            hap_path = root / "build/ohos/hap/entry-default-unsigned.hap"
+            hap_path.parent.mkdir(parents=True)
+            hap_path.write_bytes(hap)
+            app_path = root / "ohos/build/outputs/default/ohos-default-unsigned.app"
+            app_path.parent.mkdir(parents=True)
+            app_path.write_bytes(ohos_app(ohos_hap(payload=b"tampered payload")))
+            output = root / "artifacts/app-ohos-arm64-v8a"
+            (output / "reports").mkdir(parents=True)
+            args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=output)
+            manifest = {"packages": [], "installers": [], "application_package": False}
+            with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_mobile", return_value={}):
+                with self.assertRaisesRegex(RuntimeError, "payload differs from the standalone HAP"):
+                    ci.collect(args, manifest, root)
+
+            self.assertFalse((output / "packages").exists())
+            self.assertEqual(manifest["packages"], [])
+            self.assertEqual(manifest["installers"], [])
+            self.assertFalse(manifest["application_package"])
 
 
 if __name__ == "__main__":

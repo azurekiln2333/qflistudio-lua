@@ -9,10 +9,14 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import stat
 import struct
+import subprocess
 import tarfile
 import zipfile
+
+from inspect_lua_hap import OHOS_BUNDLE_NAME, inspect_ohos_app
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +50,7 @@ INSTALLER_EVIDENCE = {
             "unsigned_requires_signing_before_device_installation", "not_run"),
     "apk": ("package_inspected_installation_not_run", SIGNING["android"], "not_run"),
     "hap": ("package_inspected_installation_not_run", SIGNING["ohos"], "not_run"),
+    "app": ("package_inspected_installation_not_run", SIGNING["ohos"], "not_run"),
 }
 NATIVE_ROOTS = {
     "windows": ("build/windows", "native/build/script-windows"),
@@ -375,7 +380,7 @@ def expected_packages(platform, arch):
         return {*(f"app-{abi}-release.apk" for abi in ("arm64-v8a", "armeabi-v7a", "x86_64")),
                 "app-release.aab"}
     if platform == "ohos":
-        return {"entry-default-unsigned.hap"}
+        return {"entry-default-unsigned.hap", "ohos-default-unsigned.app"}
     names = {stem + ".tar.gz"}
     names.update({"windows": {stem + "-setup.exe"}, "linux": {stem + ".deb", stem + ".rpm"},
                   "macos": {stem + ".dmg"}, "ios": {stem + "-unsigned.ipa"}, "web": set()}[platform])
@@ -396,7 +401,7 @@ def inspect_package(path):
                 raise RuntimeError("Empty application archive")
             for member in members:
                 safe_name(member.name)
-    elif path.suffix in (".apk", ".aab", ".hap", ".ipa"):
+    elif path.suffix in (".apk", ".aab", ".hap", ".app", ".ipa"):
         with zipfile.ZipFile(path) as archive:
             if not archive.namelist() or archive.testzip():
                 raise RuntimeError("Downloaded application ZIP failed integrity check")
@@ -431,6 +436,11 @@ def verify_app(root, platform, arch, source, run_id):
         if not receipt["bytes"] or receipt["bytes"] != path.stat().st_size or receipt["sha256"] != sha256(path):
             raise RuntimeError("Downloaded application package receipt mismatch")
         inspect_package(path)
+    ohos_app = None
+    if platform == "ohos":
+        by_name = {Path(row["path"]).name: root / safe_name(row["path"]) for row in receipts}
+        ohos_app = inspect_ohos_app(by_name["ohos-default-unsigned.app"],
+                                    by_name["entry-default-unsigned.hap"], OHOS_BUNDLE_NAME)
     reports = json.loads((root / "reports/installer-inspection.json").read_text(encoding="utf-8"))
     installer_names = wanted - {name for name in wanted if name.endswith((".tar.gz", ".aab"))}
     if (len(reports) != len(installer_names) or {row["file"] for row in reports} != installer_names
@@ -448,6 +458,7 @@ def verify_app(root, platform, arch, source, run_id):
             raise RuntimeError("Installer manifest differs from producer read-back evidence")
     return {"artifact": root.name, "platform": platform, "architecture": arch,
             "packages": sorted(wanted), "signing": manifest["signing"],
+            "ohos_app": ohos_app,
             "producer_installer_readback": reports, "downstream_installation": "not_run",
             "verification": "downloaded_package_bytes_checksums_and_producer_evidence_verified"}
 
@@ -522,6 +533,15 @@ def verify_set(directory, workflow, source, run_id):
             "github_run_id": str(run_id), "verification": "passed", "artifacts": results}
 
 
+def checkout_source_commit():
+    """Bind downloaded-artifact checks to checked-out source, not event merge context."""
+    source = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"],
+                                     cwd=ROOT, text=True).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", source):
+        raise RuntimeError("Application checkout did not resolve to a full Git commit")
+    return source
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -551,9 +571,10 @@ def main():
                                    "configure_log_sha256": sha256(reports / "configure.log")})
     else:
         report = {"schema": SCHEMA, "workflow": args.workflow,
-                  "source_commit": os.environ["GITHUB_SHA"],
+                  "source_commit": None,
                   "github_run_id": os.environ["GITHUB_RUN_ID"], "verification": "failed"}
         try:
+            report["source_commit"] = checkout_source_commit()
             report = verify_set(args.directory, args.workflow, report["source_commit"],
                                 report["github_run_id"])
         except Exception as error:
