@@ -91,7 +91,7 @@ def build(args):
     reports.mkdir(parents=True, exist_ok=True)
     manifest = {
         "platform": args.platform, "architecture": args.arch,
-        "source_commit": os.environ.get("GITHUB_SHA") or subprocess.check_output(
+        "source_commit": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "github_run_id": os.environ.get("GITHUB_RUN_ID"),
         "status": "failed", "verification": "not_completed",

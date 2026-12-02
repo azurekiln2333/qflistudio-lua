@@ -14,6 +14,8 @@ Read when changing `.github/workflows/native.yml`, `tools/ci_native_build.py`, n
 - Desktop jobs build both runtimes, inspect native formats and run Lua CTest and the real Script probes before staging libraries.
 - Android/OHOS/iOS jobs cross-compile and inspect architecture and bridge symbols. They must retain `device_tests=not_run`.
 - Artifacts contain libraries, headers, the root GPL text, upstream licenses, reports, a source-bound `manifest.json` and `SHA256SUMS`. Never upload SDK caches or signing files.
+- Every application-source checkout, including the downstream verifier, uses `${{ github.event.pull_request.head.sha || github.sha }}`. PR runs build the immutable candidate head. Push and dispatch runs use their exact event commit.
+- Native manifest `source_commit` comes only from `git rev-parse HEAD` in the actual application checkout. `GITHUB_SHA` can name a synthetic PR merge commit and must never override checkout identity. A failed Git identity lookup stops before compilation without an environment fallback. Keep `github_run_id` bound to the Actions run.
 - LICENSE may use checkout-specific CRLF on Windows. Hash the actual packaged bytes and compare normalized text to establish equivalence with the Git blob.
 - Windows uses modern GNU tools, static compiler support libraries and explicit static winpthread for QuickJS. Reject undeclared compiler runtime DLL imports.
 - iOS reuses `LUA_USE_IOS` and force-includes `ios/Runner/QfliLuaIos.h` only for liolib.c. Keep vendored Lua unchanged and preserve Apple process-symbol contracts.
@@ -33,6 +35,8 @@ Read when changing `.github/workflows/native.yml`, `tools/ci_native_build.py`, n
 | Desktop regression fails | Failed manifest; no staged runtime libraries |
 | Cross-compilation succeeds | Explicit cross-compiled status; no runtime test claim |
 | SDK checksum differs | Stop before extraction/build |
+| PR event SHA differs from checkout HEAD | Record checkout HEAD, never the event merge SHA |
+| Git cannot resolve checkout HEAD | Stop before compiler commands; do not use an environment SHA |
 
 ## 5. Good / Base / Bad Cases
 - Base: Windows contains two DLLs and passing Lua/Script reports.
@@ -82,6 +86,14 @@ and `-S`, analysis and full native-backed Dart host acceptance. Native workflow
 host builds still run CTest and Script probes before library staging. Verify hashes,
 failure manifests and actual downstream bytes in Actions. Configuration review
 alone cannot establish a platform pass.
+
+`tools/test_ci_native_build.py` is discovered by the existing `test_ci_*.py`
+ordinary and `-S` helper suites. Its regression calls the real native build entry
+with compiler commands mocked, sets a different synthetic merge `GITHUB_SHA`,
+and reads the emitted manifest to require the actual checkout SHA. Cover absent
+`GITHUB_SHA` and failed Git lookup too. Native push/PR path filters include this
+regression module. These source-identity cases do not replace platform builds,
+bridge/architecture checks, runtime probes or downstream byte verification.
 
 ## 8. Wrong vs Correct
 Wrong: claim native cloud builds remove local Flutter caches or produce installable apps.
