@@ -17,6 +17,10 @@
 - `eb9978e2026093a4558b3ac898e344fb83be65dc`: `docs/development.md`.
 - `f9ad97d7496ff37ffb5e4d084947a5c58b7efe1c`: immutable candidate checkouts
   and native manifest identity, with hosted regression coverage.
+- `5c16307810b1e9aaecaab2418e3be305e8978e3f`: disjoint Android and OHOS
+  research for the queued cross-app contract, without implementation.
+- `77244ac`: unsigned OHOS HAP/APP packaging, source-bound downstream
+  verification, the central release manifest and package rejection tests.
 
 PR #1 uses `feat/product-rollout-20261202` against `main`. Code and workflow
 changes remain in that PR until every required workflow succeeds. CI acceptance
@@ -82,3 +86,12 @@ The primary checkout retains the user's untracked `icon/QFLIScript.png`.
 Final preservation must report that path rather than claiming an entirely
 clean ordinary status. The documentation worktree retains its detached base
 and edited files until the accepted integration permits the recycler move.
+
+Pi p5 independently reviewed the production packaging change. Its finding was
+fixed: APP-root and embedded-HAP pack.info now require identical SHA-256 values,
+in addition to the fixed bundle identity and all other HAP member comparisons.
+An independent Trellis check corrected the inner-module negative fixture and
+added missing/ambiguous/empty APP, relocated output and tampered payload cases.
+The application CI specification records the packer contract and release manifest.
+These changes are committed; exact-candidate hosted execution remains pending.
+PR #1 is ready for review and must not merge until all three workflows succeed.
