@@ -11,6 +11,7 @@ Read when changing `.github/workflows/native.yml`, `tools/ci_native_build.py`, n
 
 ## 3. Contracts
 - Native CI does not require Flutter or the sibling core repository. It does not package an application.
+- Windows UCRT64 has an isolated MSYS2 PATH; do not rely on host Windows Git being available to MSYS2 shells. Explicitly install the MSYS2 `git` package in the Windows provisioning steps for `apps.yml`, `native.yml`, and `quality.yml` before invoking `tools/ci_native_build.py`.
 - Desktop jobs build both runtimes, inspect native formats and run Lua CTest and the real Script probes before staging libraries.
 - Android/OHOS/iOS jobs cross-compile and inspect architecture and bridge symbols. They must retain `device_tests=not_run`.
 - Artifacts contain libraries, headers, the root GPL text, upstream licenses, reports, a source-bound `manifest.json` and `SHA256SUMS`. Never upload SDK caches or signing files.
@@ -88,13 +89,21 @@ failure manifests and actual downstream bytes in Actions. Configuration review
 alone cannot establish a platform pass.
 
 `tools/test_ci_native_build.py` is discovered by the existing `test_ci_*.py`
-ordinary and `-S` helper suites. Its regression calls the real native build entry
-with compiler commands mocked, sets a different synthetic merge `GITHUB_SHA`,
-and reads the emitted manifest to require the actual checkout SHA. Cover absent
-`GITHUB_SHA` and failed Git lookup too. Native push/PR path filters include this
-regression module. These source-identity cases do not replace platform builds,
-bridge/architecture checks, runtime probes or downstream byte verification.
+ordinary and `-S` helper suites. Its successful identity regression calls the
+real native build entry with compiler commands mocked, resolves its temporary
+fixture root with `Path(directory).resolve()` before deriving the build and
+output paths, sets a different synthetic merge `GITHUB_SHA` or leaves it absent,
+and reads the emitted manifest to require the actual checkout SHA. Resolve this
+fixture root so macOS `/var` aliases and Windows short paths become canonical
+before derived paths are compared. The separate failed-identity regression must
+still prove that Git lookup failure stops before compiler commands and never
+falls back to `GITHUB_SHA`; do not imply that every test fixture uses a resolved
+root. Native push/PR path filters include this regression module. These
+source-identity cases do not replace platform builds, bridge/architecture
+checks, runtime probes or downstream byte verification.
 
 ## 8. Wrong vs Correct
-Wrong: claim native cloud builds remove local Flutter caches or produce installable apps.
-Correct: report native artifact evidence separately from local disk measurements and full application packaging.
+- Wrong: rely on host Windows Git inside the isolated UCRT64 PATH or leave the successful identity fixture rooted at an unresolved temporary path.
+- Correct: install MSYS2 `git` in each Windows workflow and resolve that fixture root before deriving build/output paths; keep failed checkout identity fatal with no `GITHUB_SHA` fallback.
+- Wrong: claim native cloud builds remove local Flutter caches or produce installable apps.
+- Correct: report native artifact evidence separately from local disk measurements and full application packaging.
