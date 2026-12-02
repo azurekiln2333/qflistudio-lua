@@ -12,11 +12,16 @@
 - [x] Rewrite the three user README files and relocate developer notes, with
       one commit per file and hosted lint updated to the Chinese paths.
 - [x] Review completed deltas and publish each coherent commit.
-- [ ] Require all PR workflows success, merge, and remove merged branch refs.
-- [ ] Verify latest main application/native/quality workflows success.
-- [ ] Inspect branches/worktrees/PRs and record final evidence.
+- [x] Require all PR workflows success, merge, and remove merged branch refs.
+- [x] Verify main application/native/quality workflows success at
+      `091c6b4a9ce99352af2bdeff86f96d406cc9adaf`.
+- [x] Inspect branches/worktrees/PRs and record the accepted main evidence.
 
 Validation runs only on GitHub Actions. Read gh run list/view and API metadata
 without downloading artifacts. A failure requires diagnosis and a scoped fix,
 then a new exact-SHA run. Do not replace package assertions with metadata-only
 checks. Never broaden signing or core-pin scope to bypass a failure.
+
+The final documentation/archive push requires a new set of all three exact-SHA
+workflow successes. Record those final receipts externally after the last push;
+the accepted implementation receipts remain bound to their recorded SHA.

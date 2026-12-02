@@ -22,11 +22,12 @@
 - `77244ac`: unsigned OHOS HAP/APP packaging, source-bound downstream
   verification, the central release manifest and package rejection tests.
 
-PR #1 uses `feat/product-rollout-20261202` against `main`. Code and workflow
-changes remain in that PR until every required workflow succeeds. CI acceptance
-is pending. Earlier green migration runs do not validate this rollout.
+PR #1 merged `e986c1f50e8475a72f82dd4c785d794986135248` into `main`
+after all three candidate workflows succeeded. The merge commit is
+`c9e8153af89db96ea990de1d20da4eee9347873a`. Both feature branch refs were
+removed. [PR evidence](pr-evidence.md) records the exact runs and retry history.
 
-## Ownership and preservation
+## Historical implementation ownership and preservation
 
 - Main coordinator owns review, serial commits/pushes and final branch state.
 - Pi p2 owns user READMEs in the detached worktree
@@ -48,8 +49,12 @@ commits. Temporary directories move to ARecyclerBin after validated integration.
 
 The user approved Lua's portion of the sibling task
 `../qflistudio-next/.trellis/tasks/12-02-cross-app-toolchains/prd.md` after this
-rollout. Implementation waits for the next coordinator `w6D:p1` to announce
-the frozen contract. This rollout does not implement that follow-up.
+rollout. The Next coordinator initially froze the contract at
+`8be1e97651bd7a3ebd64e1ef2018bd5328b8ee5c`. Lua acknowledged its Android
+and OHOS ownership. A replacement immutable revision is pending for accepted
+`stdinPresent`, authentication and artifact-expiry amendments. Shared codec
+and receiver integration also requires the approved green Core implementation
+SHA. This rollout does not implement that follow-up.
 
 ## Editorial disposition
 
@@ -82,10 +87,10 @@ Earlier Source quality `46789116079` failed because the old clone checker
 rejected the now-authorized template ledger. Its Linux and Windows host jobs
 succeeded, but the workflow failed. That historical result is not acceptance.
 
-The primary checkout retains the user's untracked `icon/QFLIScript.png`.
-Final preservation must report that path rather than claiming an entirely
-clean ordinary status. The documentation worktree retains its detached base
-and edited files until the accepted integration permits the recycler move.
+At this source review, the primary checkout retained the user's untracked
+`icon/QFLIScript.png`. The documentation worktree still held its detached base
+and edited files at the original Temp location. The final preservation section
+below records the completed recycler move and continued icon preservation.
 
 Pi p5 independently reviewed the production packaging change. Its finding was
 fixed: APP-root and embedded-HAP pack.info now require identical SHA-256 values,
@@ -93,5 +98,45 @@ in addition to the fixed bundle identity and all other HAP member comparisons.
 An independent Trellis check corrected the inner-module negative fixture and
 added missing/ambiguous/empty APP, relocated output and tampered payload cases.
 The application CI specification records the packer contract and release manifest.
-These changes are committed; exact-candidate hosted execution remains pending.
-PR #1 is ready for review and must not merge until all three workflows succeed.
+At that review, exact-candidate hosted execution was pending. The subsequent
+PR and main acceptance below supersede that pending state.
+
+## Final implementation acceptance
+
+The final PR candidate includes fixture canonicalization in
+`648bdc8f4c4fa22256ce65ff9cdf2773822db7fd` and isolated MSYS2 Git in
+`e986c1f50e8475a72f82dd4c785d794986135248`. The candidate passed Source
+quality `46810976347`, Native libraries `46810976237`, and Full applications
+`46810976313` attempt 2. The application retry retained seven successful
+producer results and rebuilt Intel macOS after its GitCode DNS failure.
+
+After merge, commit `091c6b4a9ce99352af2bdeff86f96d406cc9adaf` added only
+the requested exact `CLAUDE.md`. All three workflows passed at that main SHA:
+
+| Workflow | Run | Final successful job |
+| --- | --- | --- |
+| Source quality | 46820153381 | 143264287107 |
+| Full applications | 46820936202 | 143322061555 |
+| Native libraries | 46820947272 | 143318085767 |
+
+The [main evidence](main-evidence.md), [application receipt](main-apps-receipt.md)
+and [native receipt](main-native-receipt.md) retain all producer conclusions,
+actual downstream byte checks, individual OHOS package hashes and report
+artifact identities. Application verification accepted 23 producer roots;
+native verification accepted 20. OHOS remains unsigned, Android uses debug
+signing, and target-device installation remains not run.
+
+The README and Claude-rules worktrees were detached and moved with
+`git worktree move` into `E:/MyNewProjects/Temp/ARecyclerBin/`. Their files
+remain preserved. Local and GitHub branch inventories contain only `main`;
+PR #1 is merged and no open PR remains. The primary checkout retains the
+user's untracked `icon/QFLIScript.png`; it is not an entirely clean checkout.
+
+The coordinator archives only this completed rollout task by moving its
+tracked directory. Original journals and runtime/session pointers remain
+untouched. The built-in finish/archive commands remove runtime pointers, so
+they are not used for this preservation scope. Other unfinished tasks remain
+unfinished. Final evidence/spec/archive commits change documentation only;
+each new final main SHA still requires its own three successful workflows.
+The exact final bookkeeping run receipts are reported externally after that
+last push, without treating the runs above as acceptance of a later SHA.
