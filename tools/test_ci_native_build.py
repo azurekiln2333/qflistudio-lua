@@ -20,7 +20,7 @@ class SourceIdentityTests(unittest.TestCase):
     def test_build_manifest_uses_checkout_head_even_with_pr_merge_github_sha(self):
         for event_sha in (PR_MERGE_SHA, None):
             with self.subTest(event_sha=event_sha), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                root = Path(directory).resolve()
                 output = root / "artifacts"
                 args = argparse.Namespace(platform="linux", arch="x86_64",
                                           build_dir=root / "objects", output_dir=output,
