@@ -1,0 +1,37 @@
+{
+  "id": "product-rollout",
+  "name": "product-rollout",
+  "title": "Adopt product rollout rules and release artifacts",
+  "description": "Implement approved December 2 rollout sections 0, 1, 2 and 5 for Lua, including user READMEs, PR CI and main-only branch closure.",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "lichengyu",
+  "assignee": "lichengyu",
+  "createdAt": "2026-12-02",
+  "completedAt": "2026-12-02",
+  "branch": "feat/product-rollout-20261202",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": "091c6b4a9ce99352af2bdeff86f96d406cc9adaf",
+  "pr_url": "https://github.com/azurekiln2333/qflistudio-lua/pull/1",
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "Implementation accepted on main 091c6b4 after PR #1 passed and merged. Preserve the historical feature branch field as provenance. Manually archive the tracked task only; original journals and runtime pointers remain untouched. Final documentation/archive SHA requires all three exact-source workflows before final closure; report those receipts externally after the last push.",
+  "meta": {
+    "accepted_pr_sha": "e986c1f50e8475a72f82dd4c785d794986135248",
+    "merge_sha": "c9e8153af89db96ea990de1d20da4eee9347873a",
+    "main_acceptance_runs": {
+      "apps": "46820936202",
+      "native": "46820947272",
+      "quality": "46820153381"
+    },
+    "evidence_commit": "a5b279e",
+    "preserved_untracked_path": "icon/QFLIScript.png",
+    "runtime_preservation": "Manual task-directory archive; no finish/archive helper or journal mutation"
+  }
+}
