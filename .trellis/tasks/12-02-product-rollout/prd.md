@@ -40,7 +40,8 @@ this task. Historical migration receipts and unfinished tasks remain intact.
 
 ## Acceptance
 
-1. AGENTS contains the exact approved section and the detach/move sequence.
+1. AGENTS contains the approved section and the detach/move sequence, with
+   the documented terminology normalization required by hosted Chinese lint.
 2. Trellis metadata provenance and UI audit dispositions are recorded.
 3. Hosted artifacts contain release APK and unsigned HAP plus APP; runner
    validation covers their contents and failure handling.

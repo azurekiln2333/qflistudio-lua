@@ -20,7 +20,8 @@ is pending. Earlier green migration runs do not validate this rollout.
   `E:/MyNewProjects/Temp/qflistudio-lua-readme-20261202`.
 - Pi p3 owns OHOS APP packaging, inspection, release manifest and package tests.
 - Pi p4 owns clone portability, prose targets and their quality contract.
-- Pi p5 owns workflow changes and is the sole Actions watcher.
+- Pi p5 owns workflow changes and native source identity. The main coordinator
+  owns Actions polling while p5 implements and reviews packaging.
 
 The additional native implementation agent failed with HTTP 429 before editing.
 Its portability scope transferred to p4. Pi connection recovery preserves the
@@ -36,3 +37,13 @@ The user approved Lua's portion of the sibling task
 `../qflistudio-next/.trellis/tasks/12-02-cross-app-toolchains/prd.md` after this
 rollout. Implementation waits for the next coordinator `w6D:p1` to announce
 the frozen contract. This rollout does not implement that follow-up.
+
+## Editorial disposition
+
+Source quality run `46724631640` reported `synonym-rotation` at AGENTS.md:107
+because the copied policy used both `检查` and `校验`. Under the user's
+instruction to fix CI, the coordinator normalizes only `校验通过` to
+`检查通过`. The check-before-merge condition, worktree move command,
+preservation requirement and all other policy requirements remain the same.
+This is a documented editorial change to the verbatim source section, not a
+claim of byte-identical copying. No lint exemption or rule disable is added.

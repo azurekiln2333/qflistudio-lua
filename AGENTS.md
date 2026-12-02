@@ -104,7 +104,7 @@ This repository adds the following restrictions to the parent policy. They apply
 - 界面文案直接陈述事实和数据范围，例如"统计从 {date} 开始"。不写"可能未包含……"这类提醒。
 - 每完成一处改动就提交。提交信息用 Conventional Commits，英文祈使句。不加 AI 署名。
 - 临时 worktree、仓库副本和临时文件只建在 `E:\MyNewProjects\Temp\<仓库>-<用途>-<YYYYMMDD>`。
-- 校验通过并合入 main 后，把它们移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。worktree 用 `git worktree move` 移动。不要自行删除任何文件，回收目录由用户清空。
+- 检查通过并合入 main 后，把它们移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。worktree 用 `git worktree move` 移动。不要自行删除任何文件，回收目录由用户清空。
 - 不在仓库和工作区目录放临时文件。不提交缓存、日志、下载产物和密钥。
 - 本机不跑构建、测试、分析和依赖安装。全部在 GitHub Actions 跑。gh 已登录，直接读 run 状态和日志。
 - 每次推送后修到 CI 全绿再汇报。
