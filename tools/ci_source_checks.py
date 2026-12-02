@@ -27,6 +27,7 @@ CORE_COMMIT = "8e031313ffc8d531c5a6b4d131f721f35da04c86"
 MIGRATION = ".trellis/tasks/11-26-github-cloud-migration/"
 GROUPS = {"baselineTasks", "bootstrapTasks", "installerTasks", "migrationTasks",
           "runtime", "specs", "skills", "platform"}
+TRELLIS_METADATA = {".trellis/.version", ".trellis/.template-hashes.json"}
 CJK = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 BROWSER_ANNOTATION = re.compile(r"@TestOn\(\s*['\"]browser['\"]\s*\)")
 MANDATORY_VM = (
@@ -42,6 +43,7 @@ POSIX_REQUIRED = (
 WINDOWS_REQUIRED = ("a locked registry preserves previous projects and permits retry",)
 REQUIRED_RUNTIME = {
     ".trellis/workflow.md", ".trellis/config.yaml", ".trellis/.gitignore",
+    *TRELLIS_METADATA,
     *[f".trellis/scripts/{name}.py" for name in (
         "__init__", "task", "get_context", "get_developer", "init_developer", "add_session")],
     ".trellis/scripts/common/__init__.py",
@@ -173,6 +175,11 @@ def portable_manifest_errors(document, tracked, baseline_tasks):
     groups = document["groups"]
     if set(groups) != GROUPS:
         errors.append(f"Portable group names differ: {sorted(set(groups) ^ GROUPS)}")
+    runtime = groups.get("runtime")
+    if isinstance(runtime, list):
+        missing_metadata = TRELLIS_METADATA - {path for path in runtime if isinstance(path, str)}
+        if missing_metadata:
+            errors.append(f"runtime omits public Trellis metadata: {sorted(missing_metadata)}")
     for name in GROUPS:
         paths = groups.get(name)
         if not isinstance(paths, list) or not paths:
@@ -387,7 +394,8 @@ def helper_tests():
     tests = sorted(tracked_paths("tools"))
     tests = [name for name in tests if re.fullmatch(r"tools/test_ci_.*\.py", name)]
     required = {"tools/test_ci_app_build.py", "tools/test_ci_app_installers.py",
-                "tools/test_ci_payloads.py", "tools/test_ci_source_checks.py"}
+                "tools/test_ci_payloads.py", "tools/test_ci_source_checks.py",
+                "tools/test_ci_portability.py"}
     if not required.issubset(tests):
         raise RuntimeError(f"Required CI regression modules missing: {sorted(required - set(tests))}")
     results = []
@@ -437,9 +445,11 @@ def chinese_checks():
     run([sys.executable, "-B", "scripts/ste-lint-zh.py", "--selftest"], "chinese-selftest.log")
     linter = load_module(ROOT / "scripts/ste-lint-zh.py", "quality_chinese_linter")
     baseline_names = set(git("ls-tree", "-r", "--name-only", BASELINE).splitlines())
-    changed = git("diff", "--name-only", BASELINE, "HEAD", "--", "*.md").splitlines()
+    changed = set(git("diff", "--name-only", BASELINE, "HEAD", "--", "*.md").splitlines())
+    changed.update(("docs/README.zh-CN.md", "docs/README.zh-TW.md"))
+    changed.discard("README.md")
     records, failures = [], []
-    for name in changed:
+    for name in sorted(changed):
         path = ROOT / name
         if not path.is_file():
             continue

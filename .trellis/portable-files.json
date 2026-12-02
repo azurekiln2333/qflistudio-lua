@@ -219,6 +219,8 @@
       ".trellis/workflow.md",
       ".trellis/config.yaml",
       ".trellis/.gitignore",
+      ".trellis/.version",
+      ".trellis/.template-hashes.json",
       ".trellis/portable-files.json",
       ".trellis/project-progress.json",
       ".trellis/agents/check.md",

@@ -30,10 +30,18 @@ this task. Historical migration receipts and unfinished tasks remain intact.
 - Inspect all branches, worktrees and open PRs. Preserve obsolete unmerged
   work with archive tags before branch deletion. Move eligible temporary
   worktrees into ARecyclerBin after detaching; never delete files.
+- Apply the approved section 5 follow-up: English README.md and matched
+  Simplified/Traditional Chinese docs/README.zh-CN.md and docs/README.zh-TW.md.
+  Use the actual app display name and user-facing features/platforms/onboarding.
+  Move build/test/CI/signing/evidence material losslessly to docs/development.md.
+  Read ste-zh SKILL.md and writing-rules.md; use the Chinese fluent mode.
+  Commit each of the four documentation files separately. Update references
+  and hosted Chinese lint targets to the new README paths.
 
 ## Acceptance
 
-1. AGENTS contains the exact approved section and the detach/move sequence.
+1. AGENTS contains the approved section and the detach/move sequence, with
+   the documented terminology normalization required by hosted Chinese lint.
 2. Trellis metadata provenance and UI audit dispositions are recorded.
 3. Hosted artifacts contain release APK and unsigned HAP plus APP; runner
    validation covers their contents and failure handling.
@@ -41,6 +49,8 @@ this task. Historical migration receipts and unfinished tasks remain intact.
 5. PR workflows succeed before merge. Every workflow on final main succeeds.
 6. Final local/remote branch inventory contains only main, with no open PRs.
 7. Trellis records immutable SHAs, run IDs and actual job conclusions.
+8. Three README translations share facts/sections and each contains 40-100
+   lines. Developer notes retain relocated details and links.
 
 ## Boundaries
 

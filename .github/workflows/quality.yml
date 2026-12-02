@@ -29,6 +29,7 @@ jobs:
       - name: Check out complete application history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: qfli_lua
           fetch-depth: 0
           persist-credentials: false
@@ -103,6 +104,7 @@ jobs:
       - name: Check out application source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           path: qfli_lua
           persist-credentials: false
       - name: Check out the pinned portable sibling
@@ -133,6 +135,7 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-python
+            git
       - name: Build and test the actual Linux runtimes
         if: matrix.platform == 'linux'
         run: |
@@ -196,7 +199,8 @@ jobs:
         env:
           SOURCE_RESULT: ${{ needs.source.result }}
           HOST_RESULT: ${{ needs.host.result }}
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           test "$SOURCE_RESULT" = success
           test "$HOST_RESULT" = success
-          printf 'Source quality passed for %s\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Source quality passed for %s\n' "$SOURCE_COMMIT" >> "$GITHUB_STEP_SUMMARY"

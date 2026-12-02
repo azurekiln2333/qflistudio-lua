@@ -76,6 +76,42 @@ Never change local user signing configuration or upload it.
 
 ## Package and failure contracts
 
+### OHOS release HAP and APP
+
+The OHOS application job builds the release HAP from `lib/main.dart`, then
+runs the verified command-line SDK's `hvigorw assembleApp --mode project` in
+`ohos/`, with `product=default`, `buildMode=release`, and the same ARM64 Flutter
+target properties. Do not replace this with a renamed HAP or an unverified
+`flutter build app` wrapper. Accept exactly one non-empty unsigned APP at either
+`ohos/build/outputs/default/ohos-default-unsigned.app` or
+`build/ohos/app/ohos-default-unsigned.app`; fail on no output, empty output, or
+ambiguous outputs. Keep `ohos/build-profile.json5` signingConfigs empty and keep
+the established bundle/application IDs unchanged.
+
+`inspect_ohos_app` reads the APP and both HAPs without extraction. It requires
+valid CRCs, safe unique regular ZIP members, no signing entries, the approved
+bundleName in each module.json and published pack.info, exactly one inner HAP,
+and no HSP. The OpenHarmony packing-tool contract at commit
+`b2aa3f6abcdb0f2d3a63f5220019465e412fe22a`,
+`adapter/ohos/Compressor.java:1586-1625, 1676-1678, 2289-2322`, explains the
+comparison exception: APP assembly uses one pack.info source for both outer
+APP metadata and the embedded HAP, while replacing exactly the HAP's root
+pack.info entry. Require byte-identical SHA-256 for the APP-root and embedded
+HAP pack.info members. Compare every other regular embedded-HAP member to the
+standalone HAP by name and SHA-256. A mismatch in module inventory/version
+metadata must fail even when both bundle names remain correct. Record both
+pack.info hashes and the full-member comparison result. Package and downstream
+verifier tests cover changed bundle identity, changed pack.info content,
+tampered HAP payload, malformed/missing APP, and complete APP/HAP round trips.
+
+`.github/release-artifacts.json` is schema 1 on branch `main`. Its Android
+selector is workflow `apps.yml`, artifact `app-android-universal`, APK glob
+`*.apk`, and application ID `com.azurekiln.qfli.script`. Its OHOS selector is
+workflow `apps.yml`, artifact `app-ohos-arm64-v8a`, HAP/APP globs `*.hap` and
+`*.app`, and bundleName `com.azurekiln.qfli.script`. Workflow artifact uploads
+retain the `packages/` directory root; consumers apply the globs to discovered
+package files.
+
 Windows first builds Script with modern MinGW, then builds Flutter with MSVC.
 The forced Windows UTF-8 Lua header must include io.h before remove/rename macro
 aliases. Otherwise later MSVC CRT declarations are rewritten to wrapper names
@@ -137,7 +173,7 @@ uses ad-hoc signing without notarization. Do not call these store-ready releases
 
 ## Installer contract
 
-Retain existing tar archives, Android three APKs/AAB, OHOS HAP and Web bundle.
+Retain existing tar archives, Android three APKs/AAB, OHOS HAP/APP and Web bundle.
 `ci_app_installers.py` adds Windows `qfliscript-windows-x86_64-setup.exe`, Linux
 `qfliscript-linux-x86_64.deb`/`.rpm`, macOS `qfliscript-macos-<arch>.dmg` for both
 architectures and `qfliscript-ios-arm64-unsigned.ipa`. Version comes from pubspec.
@@ -196,6 +232,16 @@ A final-SHA native rerun remains required even if only app/helper/spec files cha
 The Windows checkout can convert LICENSE to CRLF. Checksums must match the actual
 packaged bytes; compare normalized text when confirming license equivalence to
 the Git blob. Do not claim cross-platform license hashes are identical.
+
+`apps.yml`, `native.yml`, and `quality.yml` check out the application with the
+explicit ref `${{ github.event.pull_request.head.sha || github.sha }}` so PR
+validation uses the source head that producer manifests attest. The shared core
+remains separately checked out at its fixed full commit. The app producer binds
+`source_commit` using `git rev-parse HEAD`. The downstream payload verifier does
+the same from its checked-out source tree for both its success and failure
+report. `GITHUB_SHA` remains GitHub event context and may identify the synthetic
+PR merge commit; never use it as the application source identity. Keep source,
+run, platform, architecture, manifest and package-byte gates unchanged.
 
 ## Validation and error matrix
 

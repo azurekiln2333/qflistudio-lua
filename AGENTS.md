@@ -104,7 +104,7 @@ This repository adds the following restrictions to the parent policy. They apply
 - 界面文案直接陈述事实和数据范围，例如"统计从 {date} 开始"。不写"可能未包含……"这类提醒。
 - 每完成一处改动就提交。提交信息用 Conventional Commits，英文祈使句。不加 AI 署名。
 - 临时 worktree、仓库副本和临时文件只建在 `E:\MyNewProjects\Temp\<仓库>-<用途>-<YYYYMMDD>`。
-- 校验通过并合入 main 后，把它们移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。worktree 用 `git worktree move` 移动。不要自行删除任何文件，回收目录由用户清空。
+- 检查通过并合入 main 后，把它们移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。worktree 用 `git worktree move` 移动。不要自行删除任何文件，回收目录由用户清空。
 - 不在仓库和工作区目录放临时文件。不提交缓存、日志、下载产物和密钥。
 - 本机不跑构建、测试、分析和依赖安装。全部在 GitHub Actions 跑。gh 已登录，直接读 run 状态和日志。
 - 每次推送后修到 CI 全绿再汇报。
@@ -114,6 +114,10 @@ This repository adds the following restrictions to the parent policy. They apply
 - 只保留 `main` 一个分支。分支合入 main 后，删除本地分支和远端分支，把对应的 worktree 移到 `E:\MyNewProjects\Temp\ARecyclerBin\`。
 - CI 状态用 gh 读：`gh run list --branch main`。main 最新提交的全部工作流都要是 success。
 - 在 Git Bash 里用 herdr 发 `/new`、`/model`、`/thinking` 这类斜杠命令时，先设 `MSYS_NO_PATHCONV=1`，或改用 PowerShell。否则 Git Bash 会把 `/new` 改写成 `D:/ProgramFiles/Git/new`。
+- Pi 用 `newapi/gpt-6.1-sol`，thinking 设为 `max`。断流、断开或超过 100 轮时，发 `/new` 后完整重派任务。
+- Pi 遇到 429 或并发限制，重派 3 次仍失败时，切到 `newapi/deepseek-v4.1-flash` 再重派。新任务先切回 `newapi/gpt-6.1-sol`。
+
+- README 只写给用户：英文 README.md，简繁中文放 docs/。构建、测试、CI、签名和验收记录写进 docs/development.md。
 
 ### December 2 rollout authority
 

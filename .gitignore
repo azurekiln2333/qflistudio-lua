@@ -103,8 +103,6 @@ app.*.map.json
 !/.agents/skills/trellis-channel/references/workers.md
 !/.agents/skills/trellis-channel/references/workflows.md
 /.dsh/
-/.trellis/.template-hashes.json
-/.trellis/.version
 /.trellis/workspace/
 /.trellis/agents/*
 !/.trellis/agents/check.md
