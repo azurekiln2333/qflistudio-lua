@@ -1,5 +1,4 @@
 import com.android.build.api.artifact.SingleArtifact
-import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -15,8 +14,12 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.util.GradleVersion
 import org.gradle.work.DisableCachingByDefault
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
+import java.math.BigInteger
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -56,24 +59,130 @@ object ToolchainSource {
         digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
-    fun canonicalValue(value: Any?): Any? = when (value) {
-        is Map<*, *> -> value.entries.associate { (key, child) ->
-            check(key is String && key.all { it.code in 0x20..0x7e }) {
-                "This Lua capability input requires printable ASCII object keys"
-            }
-            key to canonicalValue(child)
-        }.toSortedMap()
-        is List<*> -> value.map(::canonicalValue)
-        is String -> value.also {
-            check(it.all { character -> character.code in 0x20..0x7e }) {
-                "This Lua capability input requires printable ASCII strings"
+    private const val HEX = "0123456789abcdef"
+
+    fun decodeUtf8(bytes: ByteArray): String = StandardCharsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(bytes))
+        .toString()
+
+    private fun validateScalarString(value: String) {
+        var index = 0
+        while (index < value.length) {
+            val character = value[index]
+            check(character.code != 0) { "Capability strings must not contain NUL" }
+            when {
+                Character.isHighSurrogate(character) -> {
+                    check(index + 1 < value.length && Character.isLowSurrogate(value[index + 1])) {
+                        "Capability strings must not contain unpaired surrogates"
+                    }
+                    index += 2
+                }
+                Character.isLowSurrogate(character) ->
+                    throw GradleException("Capability strings must not contain unpaired surrogates")
+                else -> index++
             }
         }
-        is Int, is Long, is Boolean, null -> value
-        else -> throw GradleException("Unsupported value in Lua capability input")
     }
 
-    fun json(value: Any?): String = JsonOutput.toJson(canonicalValue(value))
+    private fun compareUnicodeScalars(left: String, right: String): Int {
+        var leftIndex = 0
+        var rightIndex = 0
+        while (leftIndex < left.length && rightIndex < right.length) {
+            val leftScalar = left.codePointAt(leftIndex)
+            val rightScalar = right.codePointAt(rightIndex)
+            if (leftScalar != rightScalar) return leftScalar.compareTo(rightScalar)
+            leftIndex += Character.charCount(leftScalar)
+            rightIndex += Character.charCount(rightScalar)
+        }
+        return when {
+            leftIndex == left.length && rightIndex == right.length -> 0
+            leftIndex == left.length -> -1
+            else -> 1
+        }
+    }
+
+    private fun appendString(value: String, output: StringBuilder) {
+        validateScalarString(value)
+        output.append('"')
+        var index = 0
+        while (index < value.length) {
+            val character = value[index]
+            when (character.code) {
+                0x22 -> output.append("\\\"")
+                0x5c -> output.append("\\\\")
+                0x08 -> output.append("\\b")
+                0x09 -> output.append("\\t")
+                0x0a -> output.append("\\n")
+                0x0c -> output.append("\\f")
+                0x0d -> output.append("\\r")
+                in 0x01..0x1f -> output.append("\\u00")
+                    .append(HEX[character.code ushr 4])
+                    .append(HEX[character.code and 0x0f])
+                else -> {
+                    if (Character.isHighSurrogate(character)) {
+                        output.appendCodePoint(Character.toCodePoint(character, value[index + 1]))
+                        index += 2
+                        continue
+                    }
+                    output.append(character)
+                }
+            }
+            index++
+        }
+        output.append('"')
+    }
+
+    private fun appendCanonical(value: Any?, output: StringBuilder) {
+        when (value) {
+            null -> output.append("null")
+            is Boolean -> output.append(if (value) "true" else "false")
+            is Byte, is Short, is Int, is Long -> output.append(value.toString())
+            is BigInteger -> output.append(value.toString())
+            is String -> appendString(value, output)
+            is List<*> -> {
+                output.append('[')
+                value.forEachIndexed { index, child ->
+                    if (index > 0) output.append(',')
+                    appendCanonical(child, output)
+                }
+                output.append(']')
+            }
+            is Map<*, *> -> {
+                val entries = value.entries.map { entry ->
+                    val key = entry.key as? String
+                        ?: throw GradleException("Capability object keys must be strings")
+                    validateScalarString(key)
+                    key to entry.value
+                }.sortedWith { left, right -> compareUnicodeScalars(left.first, right.first) }
+                check(entries.map { it.first }.toSet().size == entries.size) {
+                    "Capability objects must not contain duplicate decoded keys"
+                }
+                output.append('{')
+                entries.forEachIndexed { index, (key, child) ->
+                    if (index > 0) output.append(',')
+                    appendString(key, output)
+                    output.append(':')
+                    appendCanonical(child, output)
+                }
+                output.append('}')
+            }
+            else -> throw GradleException("Unsupported value in Lua capability input")
+        }
+    }
+
+    fun json(value: Any?): String = StringBuilder().also { appendCanonical(value, it) }.toString()
+
+    fun parseJson(text: String): Any? = JsonSlurper().parseText(text)
+
+    fun canonicalizeJson(text: String): String = json(parseJson(text))
+
+    fun isCanonicalJson(text: String): Boolean = try {
+        canonicalizeJson(text) == text
+    } catch (_: Exception) {
+        false
+    }
 
     fun objectValue(value: Any?, label: String): Map<*, *> =
         value as? Map<*, *> ?: throw GradleException("$label must be an object")
@@ -81,11 +190,17 @@ object ToolchainSource {
     fun capabilities(file: File): Map<*, *> {
         val bytes = file.readBytes()
         check(bytes.size <= 16384) { "Capability input exceeds 16 KiB" }
-        val text = String(bytes, StandardCharsets.UTF_8)
-        val document = objectValue(JsonSlurper().parseText(text), "Capabilities")
-        // A narrow preflight for this ASCII Lua input, not a replacement Core codec.
-        // Exact comparison also rejects whitespace, duplicate keys and comments.
-        check(json(document) == text) { "Capability input must have canonical bytes" }
+        val text = try {
+            decodeUtf8(bytes)
+        } catch (error: Exception) {
+            throw GradleException("Capability input must be valid UTF-8", error)
+        }
+        val document = objectValue(parseJson(text), "Capabilities")
+        // Keep source byte equality after decoding: parsing alone can collapse duplicate keys.
+        // This also rejects noncanonical escapes, whitespace, comments, BOM and final LF.
+        check(json(document).toByteArray(StandardCharsets.UTF_8).contentEquals(bytes)) {
+            "Capability input must have canonical bytes"
+        }
         check(document.keys == setOf("schema", "protocol", "revision", "language", "languages", "platforms")) {
             "Unexpected capability document keys"
         }
@@ -163,6 +278,115 @@ object ToolchainSource {
             }
             files.sortedBy { it.name }
         }
+    }
+}
+
+@DisableCachingByDefault(because = "Canonical vectors are normative source inputs")
+abstract class VerifyCapabilityCanonicalVectors : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val vectorsFile: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val vectors = ToolchainSource.objectValue(
+            ToolchainSource.parseJson(ToolchainSource.decodeUtf8(vectorsFile.get().asFile.readBytes())),
+            "Canonical vectors",
+        )
+        check(vectors["fixture"] == "qfli-capability-canonical-strings/1") {
+            "Unexpected canonical vector fixture"
+        }
+        val valid = vectors["valid"] as? List<*>
+            ?: throw GradleException("Canonical valid vectors must be an array")
+        check(valid.map { ToolchainSource.objectValue(it, "Valid canonical vector")["id"] }.let {
+            it.size == 4 && it.toSet() == setOf(
+                "escape-spelling", "literal-unicode", "code-point-key-order", "recursive-order-and-array",
+            )
+        }) { "All four frozen canonical vectors are required exactly once" }
+        valid.forEach { value ->
+            val vector = ToolchainSource.objectValue(value, "Valid canonical vector")
+            val input = vector["inputJson"] as? String
+                ?: throw GradleException("Canonical vector inputJson must be a string")
+            val expected = vector["canonical"] as? String
+                ?: throw GradleException("Canonical vector canonical must be a string")
+            val actual = ToolchainSource.canonicalizeJson(input)
+            check(actual == expected) { "Canonical bytes differ for vector ${vector["id"]}" }
+            check(ToolchainSource.isCanonicalJson(actual)) {
+                "Canonical output failed source byte-equality admission for vector ${vector["id"]}"
+            }
+            if (input != expected) {
+                check(!ToolchainSource.isCanonicalJson(input)) {
+                    "Noncanonical source spelling was accepted for vector ${vector["id"]}"
+                }
+            }
+            val bytes = actual.toByteArray(StandardCharsets.UTF_8)
+            check(vector["byteLength"] == bytes.size) {
+                "Canonical byte length differs for vector ${vector["id"]}"
+            }
+            val actualHex = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            check(actualHex == vector["utf8Hex"]) {
+                "Canonical UTF-8 bytes differ for vector ${vector["id"]}"
+            }
+            val actualSha256 = ToolchainSource.sha256(ByteArrayInputStream(bytes))
+            check(actualSha256 == vector["sha256"]) {
+                "Canonical SHA-256 differs for vector ${vector["id"]}"
+            }
+        }
+        val rejected = vectors["reject"] as? List<*>
+            ?: throw GradleException("Canonical reject vectors must be an array")
+        check(rejected.map { ToolchainSource.objectValue(it, "Rejected canonical vector")["id"] }.let {
+            it.size == 7 && it.toSet() == setOf(
+                "nul-value", "nul-key", "lone-high-surrogate", "lone-low-surrogate",
+                "decoded-duplicate", "fraction-token", "exponent-token",
+            )
+        }) { "All seven frozen rejection vectors are required exactly once" }
+        rejected.forEach { value ->
+            val vector = ToolchainSource.objectValue(value, "Rejected canonical vector")
+            val input = vector["inputJson"] as? String
+                ?: throw GradleException("Rejected canonical vector inputJson must be a string")
+            if (vector["id"] != "decoded-duplicate") {
+                // Invalid scalar/numeric values must throw, not merely change spelling.
+                val failed = try {
+                    ToolchainSource.canonicalizeJson(input)
+                    false
+                } catch (_: Exception) {
+                    true
+                }
+                check(failed) { "Invalid value was serialized for vector ${vector["id"]}" }
+            }
+            // Groovy's parsed map can collapse decoded duplicate keys. The producer's
+            // exact source comparison must still reject that input rather than exporting it.
+            check(!ToolchainSource.isCanonicalJson(input)) {
+                "Invalid canonical input was accepted for vector ${vector["id"]}"
+            }
+        }
+        val canonicalSource = "{\"a\":1,\"b\":2}"
+        check(ToolchainSource.isCanonicalJson(canonicalSource))
+        val noncanonicalSources = listOf(
+            "\uFEFF$canonicalSource", "$canonicalSource\n", " $canonicalSource",
+            "{\"b\":2,\"a\":1}", "{\"a\":1,\"a\":1}",
+            "{\"a\":{\"x\":1,\"\\u0078\":2}}",
+        )
+        noncanonicalSources.forEach { source ->
+            check(!ToolchainSource.isCanonicalJson(source)) {
+                "Noncanonical or decoded-duplicate source passed byte-equality admission"
+            }
+        }
+        val malformedUtf8 = listOf(
+            byteArrayOf(0xc0.toByte(), 0x80.toByte()),
+            byteArrayOf(0xed.toByte(), 0xa0.toByte(), 0x80.toByte()),
+            byteArrayOf(0xf0.toByte(), 0x90.toByte(), 0x80.toByte()),
+        )
+        malformedUtf8.forEach { bytes ->
+            val failed = try {
+                ToolchainSource.decodeUtf8(bytes)
+                false
+            } catch (_: Exception) {
+                true
+            }
+            check(failed) { "Malformed capability UTF-8 was decoded with replacement" }
+        }
+        logger.lifecycle("Verified all four frozen canonical byte/digest vectors and rejection boundaries")
     }
 }
 
@@ -357,6 +581,11 @@ val toolchainVersionCode = versionMatch.groupValues[2].toLongOrNull()
     ?: throw GradleException("pubspec build number is not an integer")
 check(toolchainVersionCode in 1..2100000000L) { "pubspec build number exceeds the Android versionCode range" }
 val capabilityInput = repositoryRoot.resolve("toolchain/capabilities.json")
+val verifyCanonicalVectors = tasks.register<VerifyCapabilityCanonicalVectors>("verifyCapabilityCanonicalVectors") {
+    group = "verification"
+    description = "Verify canonical capability JSON bytes against the frozen shared vectors"
+    vectorsFile.set(repositoryRoot.resolve("toolchain/capability-canonical-vectors.json"))
+}
 val capabilityDocument = ToolchainSource.capabilities(capabilityInput)
 val androidProfile = ToolchainSource.objectValue(
     ToolchainSource.objectValue(capabilityDocument["platforms"], "Platforms")["android"],
@@ -418,6 +647,7 @@ androidComponents {
             GenerateToolchainAssets::outputDirectory,
         )
         tasks.register<ExportToolchainRelease>("exportToolchainRelease") {
+            dependsOn(verifyCanonicalVectors)
             group = "distribution"
             description = "Export the unsigned universal candidate after checking exact native/data bytes"
             outputs.upToDateWhen { false }
