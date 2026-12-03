@@ -1,10 +1,12 @@
 """Inspect Lua extension package bytes on GitHub-hosted runners, never execute them.
 
 This is a static package boundary, not the Next gate, a release-record writer or
-an attestation verifier. The normative schema is Next amendment 3 at
-`2ceb001003b4185b01544242116bb7fb0d07e1e4`, design sections 2--4 and 13.
-Amendment 2 (`9e74ae678acf87573700161c38bc83e4aa09334f`) retains the Android
-parser and snapshot boundaries. Shared canonicalizer vectors live at
+an attestation verifier. The normative contract is Next amendment 4 at
+`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, design sections 2--4 and 13.
+Its opaque-token rule applies only to engines and archive identities here.
+Amendment 3 retains canonical strings/queryModes; amendment 2
+(`9e74ae678acf87573700161c38bc83e4aa09334f`) retains the Android parser and
+snapshot boundaries. Shared canonicalizer vectors live at
 `toolchain/capability-canonical-vectors.json`. Existing application shared-
 library checks and the 23 app artifact roots are intentionally independent of
 this module.
@@ -55,6 +57,8 @@ META_KEYS = {"protocol", "language", "version", "actions", "commands", "assetsVe
 NATIVE_NAME = re.compile(r"lib[A-Za-z0-9][A-Za-z0-9+._-]{0,119}\.so\Z")
 COMMAND_NAME = re.compile(r"[a-z][a-z0-9+._-]{0,47}\Z")
 TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
+# Decoded opaque identifiers only; never a path, command, type or version rule.
+OPAQUE_ASCII_TOKEN = re.compile(r"[\x21-\x7e]{1,64}\Z")
 TYPE_TOKEN = re.compile(r"[a-z][a-z0-9-]{0,47}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 # Lua-only static-inspection resource ceilings. These do not enlarge wire limits.
@@ -331,7 +335,7 @@ def capability_document(data):
             seen.add(name)
             require(action["languages"] == ["lua"], "Lua action advertises another language")
             require(type(action["engine"]) is str
-                    and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}", action["engine"]),
+                    and OPAQUE_ASCII_TOKEN.fullmatch(action["engine"]),
                     "Invalid action engine")
             inputs = unique_strings(action["inputs"], "action inputs", minimum=1, pattern=TYPE_TOKEN)
             outputs = unique_strings(action["outputs"], "action outputs", pattern=TYPE_TOKEN)
@@ -876,7 +880,7 @@ def validate_assets(package, manifest):
     with ExitStack() as stack:
         for record in assets["archives"]:
             exact_keys(record, {"id", "assetPath", "abi", "size", "sha256"}, label="asset archive")
-            require(type(record["id"]) is str and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", record["id"])
+            require(type(record["id"]) is str and OPAQUE_ASCII_TOKEN.fullmatch(record["id"])
                     and record["id"] not in archives and record["abi"] in (*ABIS, "common"),
                     "Invalid/duplicate asset archive")
             integer(record["size"], 1, MAX_DATA_ZIP_BYTES, "asset archive size")
@@ -899,7 +903,8 @@ def validate_assets(package, manifest):
                 archive = package
             else:
                 exact_keys(source, {"archive", "entry"}, label="archive file source")
-                require(type(source["archive"]) is str and source["archive"] in archives, "Unknown asset archive")
+                require(type(source["archive"]) is str and OPAQUE_ASCII_TOKEN.fullmatch(source["archive"])
+                        and source["archive"] in archives, "Unknown asset archive")
                 parent, archive, inventory = archives[source["archive"]]
                 name = relative_path(source["entry"])
                 require(parent["abi"] == record["abi"] and name not in files_by_archive[source["archive"]],

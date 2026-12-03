@@ -85,6 +85,27 @@ def capabilities(*, commands=False, ohos=False):
                          "presentation": "receiver", "nestedPath": False}}}
 
 
+def asset_zip(fixture, archive_id, entries, *, abi="common"):
+    """Declare one real asset ZIP; the caller adds the matching file rows."""
+    data = zip_bytes(entries)
+    fixture["entries"]["assets/qfli-toolchain/data/lua.zip"] = data
+    fixture["manifest"]["assets"]["archives"] = [{
+        "id": archive_id, "assetPath": "qfli-toolchain/data/lua.zip", "abi": abi,
+        "size": len(data), "sha256": digest(data)}]
+
+
+def archive_reference_rows(archives, payload=b"Lua documentation"):
+    """One exact-reference file row per declared archive, for identity checks."""
+    return [{"path": f"doc/{index}/lua.txt", "abi": "common", "size": len(payload),
+             "sha256": digest(payload), "source": {"archive": name, "entry": "doc/lua.txt"}}
+            for index, name in enumerate(archives)]
+
+
+def escaped_wire(token):
+    """Spell every character as a JSON \\u escape: identical decoded identity."""
+    return "".join("\\u%04x" % ord(character) for character in token)
+
+
 def metadata(caps):
     profile = caps["platforms"]["android"]
     return {"protocol": "qfli-toolchain/1", "language": "lua", "version": "1.0.0",
@@ -872,6 +893,237 @@ class ToolchainPackageTests(unittest.TestCase):
                 else:
                     with self.assertRaises(ci.PackageError):
                         self.inspect(fixture)
+
+    def test_a45_engine_and_archive_ids_accept_every_visible_ascii_character(self):
+        visible = "".join(chr(code) for code in range(0x21, 0x7F))
+        self.assertEqual(len(visible), 94)
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(Path(directory).resolve())
+            payload = b"Lua documentation"
+            for character in visible:
+                with self.subTest(character=character):
+                    caps = capabilities()
+                    for action in caps["platforms"]["android"]["actions"]:
+                        action["engine"] = character
+                    self.assertEqual(ci.capability_document(ci.canonical_json(caps)), caps)
+                    asset_zip(fixture, character, {"doc/lua.txt": payload})
+                    fixture["manifest"]["assets"]["files"] = archive_reference_rows([character])
+                    self.repack(fixture)
+                    self.assertEqual(self.inspect(fixture)["assets"]["selected_layouts"]["arm64-v8a"]["bytes"],
+                                     len(payload))
+
+    def test_a45_engine_and_archive_ids_enforce_decoded_bounds_and_character_range(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(Path(directory).resolve())
+            payload = b"Lua documentation"
+            for token in ("!" * 64, "a" * 64, '"' * 64, "\\" * 64, "lua-5.4.8", "../x", "..", "/", "\\",
+                          ":", "C:x", "!~/:\\\"'"):
+                with self.subTest(valid=token):
+                    caps = capabilities()
+                    for action in caps["platforms"]["android"]["actions"]:
+                        action["engine"] = token
+                    self.assertEqual(ci.capability_document(ci.canonical_json(caps)), caps)
+                    asset_zip(fixture, token, {"doc/lua.txt": payload})
+                    fixture["manifest"]["assets"]["files"] = archive_reference_rows([token])
+                    self.repack(fixture)
+                    self.assertEqual(self.inspect(fixture)["assets"]["selected_layouts"]["x86_64"]["bytes"],
+                                     len(payload))
+            invalid = ("", " ", "a" * 65, "!" * 65, '"' * 65, "\\" * 65,
+                       "".join(chr(code) for code in range(0x21, 0x7F)),
+                       "a b", " a", "a ", "a\x00", "a\n", "\x7f", "a\x7fb", "\x80", "é", "中", "😀",
+                       "lua-5.4.8é", None, 1, True, ["a"], {"a": 1}) + tuple(chr(code) for code in range(32))
+            for token in invalid:
+                caps = capabilities()
+                caps["platforms"]["android"]["actions"][0]["engine"] = token
+                diagnostic = ("Invalid capability document size or NUL"
+                              if type(token) is str and "\x00" in token else "Invalid action engine")
+                with self.subTest(engine=token), self.assertRaisesRegex(ci.PackageError, "^" + diagnostic + "$"):
+                    ci.capability_document(json.dumps(caps).encode("utf-8"))
+            asset_zip(fixture, "lua-data", {"doc/lua.txt": payload})
+            fixture["manifest"]["assets"]["files"] = archive_reference_rows(["lua-data"])
+            self.repack(fixture)
+            # Target decoded asset guards directly, including NUL, without an earlier JSON rejection.
+            with ci.CheckedZip(fixture["apk"]) as package:
+                for token in invalid:
+                    for field, diagnostic in (("id", "Invalid/duplicate asset archive"),
+                                              ("reference", "Unknown asset archive")):
+                        manifest = copy.deepcopy(fixture["manifest"])
+                        if field == "id":
+                            manifest["assets"]["archives"][0]["id"] = token
+                        else:
+                            manifest["assets"]["files"][0]["source"]["archive"] = token
+                        with self.subTest(field=field, token=token), \
+                                self.assertRaisesRegex(ci.PackageError, "^" + diagnostic + "$"):
+                            ci.validate_assets(package, manifest)
+
+    def test_a45_escaped_wire_decodes_to_the_same_identity_with_canonical_output(self):
+        for canonical, wire in (("!", b"\\u0021"), ("/", b"\\/"), ("/", b"\\u002f")):
+            with self.subTest(canonical=canonical, wire=wire):
+                caps = capabilities()
+                for action in caps["platforms"]["android"]["actions"]:
+                    action["engine"] = canonical
+                canonical_bytes = ci.canonical_json(caps)
+                escaped = canonical_bytes.replace(b'"engine":' + ci.canonical_json(canonical),
+                                                  b'"engine":"' + wire + b'"')
+                self.assertNotEqual(escaped, canonical_bytes)
+                self.assertEqual(ci.capability_document(escaped), caps)
+                self.assertEqual(ci.canonical_json(ci.capability_document(escaped)), canonical_bytes)
+        token = ("!~/:ab" + '"' + "\\") * 8
+        self.assertEqual(len(token), 64)
+        self.assertEqual(len(token + "!"), 65)
+        for decoded in (token, token + "!"):
+            caps = capabilities()
+            for action in caps["platforms"]["android"]["actions"]:
+                action["engine"] = decoded
+            canonical_bytes = ci.canonical_json(caps)
+            escaped_token = escaped_wire(decoded).encode("ascii")
+            self.assertEqual(len(escaped_token), len(decoded) * 6)
+            escaped = canonical_bytes.replace(b'"engine":' + ci.canonical_json(decoded),
+                                              b'"engine":"' + escaped_token + b'"')
+            self.assertNotEqual(escaped, canonical_bytes)
+            for wire in (canonical_bytes, escaped):
+                with self.subTest(engine_length=len(decoded), escaped=wire == escaped):
+                    if len(decoded) == 64:
+                        self.assertEqual(ci.capability_document(wire), caps)
+                        self.assertEqual(ci.canonical_json(ci.capability_document(wire)), canonical_bytes)
+                    else:
+                        with self.assertRaisesRegex(ci.PackageError, "^Invalid action engine$"):
+                            ci.capability_document(wire)
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(Path(directory).resolve())
+            payload = b"Lua documentation"
+            for decoded in (token, token + "!"):
+                for field, key, diagnostic in (("id", b'"id":', "Invalid/duplicate asset archive"),
+                                               ("reference", b'"archive":', "Unknown asset archive")):
+                    asset_zip(fixture, decoded if field == "id" else token, {"doc/lua.txt": payload})
+                    fixture["manifest"]["assets"]["files"] = archive_reference_rows(
+                        [decoded if field == "reference" else token])
+                    canonical_bytes = ci.canonical_json(fixture["manifest"])
+                    escaped = canonical_bytes.replace(key + ci.canonical_json(decoded),
+                                                      key + b'"' + escaped_wire(decoded).encode("ascii") + b'"')
+                    self.assertNotEqual(escaped, canonical_bytes)
+                    for wire in (canonical_bytes, escaped):
+                        with self.subTest(field=field, length=len(decoded), escaped=wire == escaped):
+                            fixture["entries"][ci.MANIFEST_MEMBER] = wire
+                            fixture["apk"].write_bytes(zip_bytes(fixture["entries"]))
+                            if len(decoded) == 64:
+                                self.assertEqual(self.inspect(fixture)["assets"]["selected_layouts"]
+                                                 ["x86_64"]["bytes"], len(payload))
+                            else:
+                                with self.assertRaisesRegex(ci.PackageError, "^" + diagnostic + "$"):
+                                    self.inspect(fixture)
+
+    def test_a45_archive_references_require_exact_case_sensitive_unique_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(Path(directory).resolve())
+            payload = b"Lua documentation"
+            asset_zip(fixture, "/", {"doc/lua.txt": payload})
+            fixture["manifest"]["assets"]["files"] = archive_reference_rows(["/"])
+            canonical_bytes = ci.canonical_json(fixture["manifest"])
+            self.assertEqual(canonical_bytes.count(b'"archive":"/"'), 1)
+            for spelling in (b"\\/", b"\\u002f"):
+                with self.subTest(spelling=spelling):
+                    escaped = canonical_bytes.replace(b'"archive":"/"', b'"archive":"' + spelling + b'"')
+                    self.assertNotEqual(escaped, canonical_bytes)
+                    fixture["entries"][ci.MANIFEST_MEMBER] = escaped
+                    fixture["apk"].write_bytes(zip_bytes(fixture["entries"]))
+                    self.assertEqual(self.inspect(fixture)["assets"]["selected_layouts"]["x86_64"]
+                                     ["files_and_links"], 1)
+            for label, archive_id, reference in (
+                    ("prefix", "lua-data", "lua"), ("suffix", "lua-data", "lua-data2"),
+                    ("case", "lua-data", "Lua-Data"), ("literal-backslash-u", "/", "\\u002f"),
+                    ("percent", "/", "%2F"), ("unknown", "lua-data", "other"),
+                    ("non-string", "lua-data", 1)):
+                with self.subTest(case=label):
+                    asset_zip(fixture, archive_id, {"doc/lua.txt": payload})
+                    fixture["manifest"]["assets"]["files"] = archive_reference_rows([reference])
+                    self.repack(fixture)
+                    with self.assertRaisesRegex(ci.PackageError, "^Unknown asset archive$"):
+                        self.inspect(fixture)
+            asset_zip(fixture, "A", {"doc/lua.txt": payload})
+            second = copy.deepcopy(fixture["manifest"]["assets"]["archives"][0])
+            second.update(id="a", assetPath="qfli-toolchain/data/other.zip")
+            fixture["manifest"]["assets"]["archives"].append(second)
+            fixture["entries"]["assets/" + second["assetPath"]] = fixture["entries"]["assets/qfli-toolchain/data/lua.zip"]
+            fixture["manifest"]["assets"]["files"] = archive_reference_rows(["A", "a"])
+            self.repack(fixture)
+            self.assertEqual(self.inspect(fixture)["assets"]["selected_layouts"]["x86_64"]["files_and_links"], 2)
+            canonical_bytes = ci.canonical_json(fixture["manifest"])
+            self.assertEqual(canonical_bytes.count(b'"id":"a"'), 1)
+            for duplicate in (b'"id":"A"', b'"id":"\\u0041"'):
+                with self.subTest(duplicate=duplicate):
+                    wire = canonical_bytes.replace(b'"id":"a"', duplicate)
+                    self.assertNotEqual(wire, canonical_bytes)
+                    fixture["entries"][ci.MANIFEST_MEMBER] = wire
+                    fixture["apk"].write_bytes(zip_bytes(fixture["entries"]))
+                    with self.assertRaisesRegex(ci.PackageError, "^Invalid/duplicate asset archive$"):
+                        self.inspect(fixture)
+
+    def test_a45_opaque_ids_stay_separate_from_paths_versions_commands_and_types(self):
+        for value in ("../x", "/etc/passwd", "qfli-toolchain/../x", "C:\\Windows", "a\x7f",
+                      "../../doc", "a\\b", "/", "doc/./lua.txt", "./lua.txt"):
+            with self.subTest(path=value), self.assertRaisesRegex(ci.PackageError, "^Unsafe relative path$"):
+                ci.relative_path(value)
+        for value in ("doc/lua.txt", "qfli-toolchain/data/lua.zip", "lua.txt", "a b"):
+            with self.subTest(path=value):
+                self.assertEqual(ci.relative_path(value), value)
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(Path(directory).resolve())
+            payload = b"Lua documentation"
+            asset_zip(fixture, "../x", {"doc/lua.txt": payload})
+            fixture["manifest"]["assets"]["files"] = archive_reference_rows(["../x"])
+            fixture["manifest"]["assets"]["files"][0].update(size=len(payload), sha256=digest(payload))
+            self.repack(fixture)
+            self.assertEqual(self.inspect(fixture)["assets"]["selected_layouts"]["arm64-v8a"]["bytes"],
+                             len(payload))
+        for field in ("entry", "path", "assetPath"):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as directory:
+                fixture = self.fixture(Path(directory).resolve())
+                asset_zip(fixture, "lua-data", {"doc/lua.txt": b"Lua documentation"})
+                fixture["manifest"]["assets"]["files"] = archive_reference_rows(["lua-data"])
+                if field == "entry":
+                    fixture["manifest"]["assets"]["files"][0]["source"]["entry"] = "../escape"
+                elif field == "path":
+                    fixture["manifest"]["assets"]["files"][0]["path"] = "../escape"
+                else:
+                    fixture["manifest"]["assets"]["archives"][0]["assetPath"] = "../escape"
+                self.repack(fixture)
+                with self.assertRaisesRegex(ci.PackageError, "^Unsafe relative path$"):
+                    self.inspect(fixture)
+        for label, mutate in (
+                ("assets-version", lambda fixture: fixture["manifest"]["assets"].update(version="lua 5.4.8")),
+                ("assets-version-len", lambda fixture: fixture["manifest"]["assets"].update(version="a" * 129)),
+                ("command-name", lambda fixture: fixture["manifest"]["commands"].update({"lua/x": ci.DRIVER}))):
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
+                fixture = self.fixture(Path(directory).resolve())
+                mutate(fixture)
+                self.repack(fixture)
+                with self.assertRaises(ci.PackageError):
+                    self.inspect(fixture)
+        for token, pattern in (("Lua", ci.TYPE_TOKEN), ("lua/x", ci.TYPE_TOKEN),
+                               ("Lua", ci.COMMAND_NAME), ("lua/x", ci.COMMAND_NAME),
+                               ("libqfli lua.so", ci.NATIVE_NAME), ("lua-5.4.8/x", ci.TOKEN)):
+            with self.subTest(token=token):
+                self.assertIsNone(pattern.fullmatch(token))
+        for token, pattern in (("lua-5.4.8", ci.TOKEN), (ci.DRIVER, ci.NATIVE_NAME),
+                               ("lua", ci.COMMAND_NAME), ("lua-bytecode", ci.TYPE_TOKEN)):
+            with self.subTest(token=token):
+                self.assertIsNotNone(pattern.fullmatch(token))
+        for value in ("lua", "LuaBytecode", "compile"):
+            with self.subTest(type=value), self.assertRaises(ci.PackageError):
+                caps = capabilities()
+                caps["platforms"]["android"]["actions"][1]["outputs"] = [value]
+                ci.capability_document(ci.canonical_json(caps))
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = self.fixture(Path(directory).resolve())
+            canonical_bytes = fixture["entries"][ci.CAPABILITIES_MEMBER]
+            escaped = canonical_bytes.replace(b'"engine":"lua-5.4.8"', b'"engine":"\\u006cua-5.4.8"')
+            self.assertNotEqual(escaped, canonical_bytes)
+            self.assertEqual(ci.capability_document(escaped), fixture["caps"])
+            fixture["entries"][ci.CAPABILITIES_MEMBER] = escaped
+            self.repack(fixture)
+            with self.assertRaisesRegex(ci.PackageError, "^Packaged capability document is not the canonical source$"):
+                self.inspect(fixture)
 
     def test_distinct_abi_layout_destinations_are_allowed_but_common_collisions_are_not(self):
         with tempfile.TemporaryDirectory() as directory:
