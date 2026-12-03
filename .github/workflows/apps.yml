@@ -5,6 +5,9 @@ on:
   push:
     branches: [main, 'ci/native-*', 'ci/apps-*']
     paths:
+      - 'tools/ci_toolchain_*.py'
+      - 'tools/test_ci_toolchain_*.py'
+      - 'toolchain/**'
       - '.github/release-artifacts.json'
       - 'tools/ci_payloads.py'
       - 'tools/test_ci_payloads.py'
@@ -29,6 +32,9 @@ on:
       - 'pubspec.*'
   pull_request:
     paths:
+      - 'tools/ci_toolchain_*.py'
+      - 'tools/test_ci_toolchain_*.py'
+      - 'toolchain/**'
       - '.github/release-artifacts.json'
       - 'tools/ci_payloads.py'
       - 'tools/test_ci_payloads.py'
@@ -161,6 +167,23 @@ jobs:
             -- -DCMAKE_C_COMPILER=gcc '-DCMAKE_SHARED_LINKER_FLAGS=-static -static-libgcc'
       - name: Build the real application and inspect its complete package
         run: python tools/ci_app_build.py build
+      - name: Test the hosted Lua protocol driver against this Linux product runtime
+        id: toolchain_host
+        if: matrix.platform == 'linux'
+        run: python -B tools/ci_toolchain_build.py host
+      - name: Build and inspect the universal Lua extension from this Android product
+        id: toolchain_android
+        if: matrix.platform == 'android'
+        run: python -B tools/ci_toolchain_build.py android
+      - name: Retain non-promotable Lua toolchain validation
+        if: always() && (steps.toolchain_host.outcome != 'skipped' || steps.toolchain_android.outcome != 'skipped')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qfli-toolchain-script-validation-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qfli_lua/build/toolchain-validation/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
       - name: Upload native compiler objects
         if: success() && matrix.platform != 'web'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
