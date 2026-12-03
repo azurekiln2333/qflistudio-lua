@@ -2,9 +2,11 @@
 
 ## Normative inputs
 
-Read Next Git object `2ceb001003b4185b01544242116bb7fb0d07e1e4` directly.
-Its design blob is `8117175f49c174d190b340e29d4851a4bc8dba34`.
-Amendment 3 specifies capability canonical bytes and queryModes, compiled-driver
+Read Next Git object `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` directly.
+Its design blob is `9ea3fe76c25afe3e007d338c06b15d4dd84892fc`.
+Amendment 4 defines decoded opaque engine/archive/artifact IDs. Its predecessor,
+amendment 3 at `2ceb001003b4185b01544242116bb7fb0d07e1e4`, specifies
+capability canonical bytes and queryModes, compiled-driver
 ABI admission and semantic escaped NUL. Its predecessor amendment 2,
 `9e74ae678acf87573700161c38bc83e4aa09334f`, retains the Android parser and
 snapshot boundaries. Amendment 1 at
@@ -86,6 +88,15 @@ not merely token-setting completion. Output grants expire after 900000 ms withou
 renew/release purposes. Their independent retention does not delay runtime stop.
 Legacy Java fields and Lua's offline permissions remain unchanged.
 
+Action engines, asset archive IDs and delivered artifact IDs require decoded
+fullmatch `[\x21-\x7e]{1,64}`. These are opaque, case-sensitive identities:
+punctuation is allowed, but never used to derive a path, URI or shell command.
+Archive references use exact decoded equality. Named paths, native basenames,
+commands, versions, type tokens and release-record IDs retain their separate
+grammars. The fixed Lua producer still advertises `lua-5.4.8`; lexical validity
+does not authorize an additional engine or action. Hosted A45 covers each
+implemented parser boundary, including decoded escapes and unchanged paths.
+
 ## Packaging and evidence
 
 The producer is `apps.yml`. The final artifact is
@@ -117,10 +128,13 @@ Core subsequently supplied source candidate
 `009fbc3c23860780f9383a4c994fa95b3334b6b8` for its codec/catalog/dispatch and
 injected-port receiver. It has no accepted merged-green implementation receipt.
 Core acknowledged the preparation deadline/cancellation port gap and delivered
-revised source `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5`. Lua source review
-and accepted green delivery remain pending. Artifact publication must follow
-the synchronous runtime ownership-handle return. Keep OHOS actions empty and
-the selected Core pin unchanged until that handoff is accepted and integrated.
+revised source `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5`. Lua reviewed that
+source and the coherent source/guide receipt
+`080ba8b8494871396beab8b12f0721f74963bbea`. The required preparation control,
+owned finite input, typed host deadline and post-handle artifact publication
+seams are present in source. Accepted green delivery remains pending, as do the
+Lua platform/runtime bridge and owned stage/grant ports. Keep OHOS actions empty
+and the selected Core pin unchanged until that handoff is accepted and integrated.
 
 Review dispositions: research describes in-app Lua analyze, but the selected v1
 action boundary is run and proven compile. Add no analyze from that research.
@@ -128,4 +142,7 @@ Hosted regressions must explicitly cover the entire pre-accept rejection tuple.
 Amendment 2 adds A37-A41 for rejection, semantic numeric tokens, lease/path
 validation, complete snapshot ownership and non-root search-only traversal.
 Amendment 3 adds A42-A44 for canonical strings, queryModes, compiled ABI and
-semantic NUL. It adds no HTTP draft, acquisition or signature-classifier contract.
+semantic NUL. Amendment 4 adds A45 for the three opaque ID fields and their exact
+references. It adds no schema fields or versions. The signature-member classifier
+was separately accepted at `3ae0f5b7648df0f3585cbdbb6fb2243b135383d2`;
+HTTP, preserved acquisition and canonical ZIP inventory proposals remain separate.

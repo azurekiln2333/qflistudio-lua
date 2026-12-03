@@ -3,8 +3,10 @@
 ## Current state
 
 Implementation authorized December 3. Amendment 1 source review and ACK are
-complete. Amendment 3 `2ceb001003b4185b01544242116bb7fb0d07e1e4` now owns
-canonical string/queryModes and ABI/NUL boundaries. Amendment 2's Android parser
+complete. Amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` owns the
+decoded opaque engine/archive/artifact token rule and A45. Amendment 3
+`2ceb001003b4185b01544242116bb7fb0d07e1e4` retains canonical
+string/queryModes and ABI/NUL boundaries. Amendment 2's Android parser
 and project-snapshot rules remain. Baseline is main
 `b708c83949ab552039a06a1335d512c4b2249162`.
 Cross-app runtime acceptance remains pending.
@@ -106,9 +108,12 @@ acceptance. No candidate/gate/promotion workflow or release selector is enabled.
 Core delivered source candidate `009fbc3c23860780f9383a4c994fa95b3334b6b8`
 for codec/catalog/dispatch and the injected-port receiver. It is not an accepted
 merged-green pin. Revised source receipt
-`b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` adds typed preparation control;
-Lua source review and accepted green delivery remain pending. Artifact publication
-must follow the synchronous runtime ownership-handle return. Lua retains Core pin
+`b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` adds typed preparation control.
+Lua source review is complete, including the corrected guide at
+`080ba8b8494871396beab8b12f0721f74963bbea`; accepted green delivery remains
+pending. Actual Lua platform/runtime binding and owned stage/grant ports still
+require implementation after acceptance. Artifact publication must follow the
+synchronous runtime ownership-handle return. Lua retains Core pin
 `8e031313ffc8d531c5a6b4d131f721f35da04c86` and empty OHOS actions.
 Next's actual UID harness, uploader and verifier remain undelivered. Root read
 amendment 4 receipt `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`; its Lua
@@ -121,8 +126,12 @@ producer/pins, candidate descriptors and the original three member bytes.
 Every non-null runtime producer is rejected as unsupported. Such checks cannot
 authenticate API/job/attempt truth, direct upload outputs, runtime recipe/source
 closure, actual APK contents or OIDC identities. These remain external gates.
-Implementation and new exact-head hosted tests are pending; synthetic fixtures
-are not real receipts or release eligibility.
+Commit `74bb0421344ec18ad91585407f0d7185b24bd5e6` adds the reviewed helper
+and synthetic regression suite. Independent source review found no blocking
+issue. Quality run `47191610356`, attempt 1, passed the normal and `-S` helper
+steps in source job `144558341735`, Linux `144558342338` and Windows
+`144558342590`. Overall Quality and Apps/Native acceptance remain pending.
+Synthetic fixtures are not real receipts or release eligibility.
 
 ## Ordered work
 
@@ -150,6 +159,8 @@ are not real receipts or release eligibility.
 
 - Strict request types, duplicate/unknown keys, malformed Unicode, missing fields,
   closed lease/session validation and no effects before full validation.
+- A45 decoded visible-ASCII engine/archive/artifact identity grammar, fullmatch,
+  exact lookup and unchanged path/canonical/schema rules at implemented boundaries.
 - Compiled ABI mismatch before acceptance, semantic escaped NUL after acceptance,
   and both serializers against the four shared canonical byte/digest vectors.
 - No stdout and fixed bounded stderr/exit 2 before correlation; accepted lease

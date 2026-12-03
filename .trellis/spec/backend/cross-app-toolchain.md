@@ -3,9 +3,11 @@
 ## Scope / Trigger
 
 Read before changing `native/toolchain/`, `android/toolchain/`, `toolchain/`,
-or `tools/ci_toolchain_*.py`. The normative Next input is amendment 3 at
-`2ceb001003b4185b01544242116bb7fb0d07e1e4`, under
-`.trellis/tasks/12-02-cross-app-toolchains/`. It specifies canonical capability
+or `tools/ci_toolchain_*.py`. The normative Next input is amendment 4 at
+`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, under
+`.trellis/tasks/12-02-cross-app-toolchains/`. It specifies opaque decoded ASCII
+engine/archive/artifact IDs. Amendment 3 at
+`2ceb001003b4185b01544242116bb7fb0d07e1e4` retains canonical capability
 strings/queryModes and compiled-ABI/semantic-NUL admission. Amendment 2's Android
 parser/snapshot rules and amendment 1's OHOS/release rules remain. Read exact Git
 objects; a contract commit is not an implementation or acceptance receipt.
@@ -25,6 +27,13 @@ objects; a contract commit is not an implementation or acceptance receipt.
   that producer's final runtime bytes.
 - `verifyCapabilityCanonicalVectors` checks the shared normative fixture in
   the isolated Gradle project; `exportToolchainRelease` depends on it.
+- Pure record checks in `ci_toolchain_records` take explicit trusted context:
+  `validate_provenance(wire, *, expected_producer, expected_pins)` and
+  `validate_candidate_reference(value, *, provenance, expected_job_id,
+  output_run_attempt)`. Both record inputs are canonical immutable bytes.
+- `verify_candidate_members(members, *, provenance)` returns validated immutable
+  member snapshots. `require_identical_original_members(candidate, final)`
+  consumes that validated result and duplicate-preserving final member pairs.
 
 ## Contracts
 
@@ -74,6 +83,16 @@ order, omit BOM and final LF, and use the shared normative vectors in
 query actions, with nonempty unique statement/script values; Lua run/compile
 descriptors forbid it.
 
+Engine, archive ID, artifact ID and exact archive references use decoded
+fullmatch `[\x21-\x7e]{1,64}`. Do not trim, normalize, case-fold or require an
+alphanumeric first character. IDs such as `../x`, `/`, `\\`, `:` and quotes
+remain opaque dictionary keys; never derive filesystem/URI/shell syntax from
+them. Keep canonical wire escaping, exact identity uniqueness and separately
+validated paths. Fixed Lua engine membership remains `lua-5.4.8`. Other named
+grammars, including release runtime-input IDs, are unchanged. Hosted A45 covers
+all 94 permitted characters, decoded 64/65 boundaries, escapes, controls,
+non-ASCII/type rejection and the independent path gates.
+
 Lease `longVersionCode` is a positive canonical decimal string bounded by
 9223372036854775807. Entry paths obey the frozen 240-UTF-8-byte and 64-component
 limits and forbidden-character/segment rules. Traverse search-only ancestors
@@ -96,6 +115,18 @@ stream closure, EOF-finalize both UTF-8 decoders under the existing output quota
 and report truncation. Hosted fixtures own a process group and retire it even
 after its leader exits; bound their leader reap as well.
 
+Pure record validation is limited to same-producer runtime inputs: reject every
+non-null `runtimeInputs[].producer`. Require explicit expected producer/pins,
+closed nested records, canonical bytes and exact main/run/attempt identity.
+Validate numeric types before equality, including caller expectations; booleans
+are not IDs. Preserve original APK, canonical provenance and `SHA256SUMS` bytes.
+Check duplicate member names before constructing maps; compare all three final
+members byte-for-byte. Actions ZIP digests are a separate domain and may differ.
+The helper establishes declared-context and byte consistency only. Actual
+API/job/upload authentication, runtime recipe/source closure, APK contents and
+OIDC identity remain external gates. A self-consistent synthetic APK is not a
+real accepted candidate.
+
 ## Validation & Error Matrix
 
 | Case | Required result |
@@ -109,6 +140,10 @@ after its leader exits; bound their leader reap as well.
 | Shared library substituted for driver | Executable inspection fails |
 | Extension runtime differs from same-attempt product runtime | Package validation fails |
 | Missing Core/Next implementation pins | Integration and promotion remain pending |
+| Unknown nested record field or boolean ID | Reject before context equality |
+| Same source but wrong run, attempt or build job | Reject declared-context binding |
+| Duplicate member, stale embedded provenance or changed APK | Reject supplied-member integrity |
+| Two identical raw malformed inventories | Reject unvalidated candidate input |
 
 ## Good / Base / Bad Cases
 
@@ -150,6 +185,13 @@ Keep strong defined/default-visible function checks and cover alias collapse
 with a contained symlink fixture. Print complete failed command output in the
 hosted job log, so an early Gradle cause survives a long trailing stack trace.
 Successful commands may retain bounded console output; keep full saved logs.
+
+Record fixtures must be visibly synthetic. Rebind surrounding hashes when a
+negative targets a later member or context check. Cover immutable snapshots,
+duplicate-safe inventory, wrong attempt/job, non-null runtime producers and
+equal-size altered APK bytes. Keep archive versus member digest domains separate.
+Run the discovered `test_ci_toolchain_records.py` suite in ordinary Python and
+`-S` on hosted platforms. No pure consistency result authorizes promotion.
 
 ## Wrong vs Correct
 
