@@ -20,6 +20,11 @@ objects; a contract commit is not an implementation or acceptance receipt.
   builds the isolated Android project after both ABI inputs are staged.
 - Staging contains `build/toolchain-inputs/jniLibs/<abi>/` with exactly
   `libqfli_toolchain.so` and `libqfli_lua.so`, for ARM64 and x86_64.
+- `python -B tools/ci_toolchain_build.py host|android` runs after the current
+  app producer succeeds. It binds checkout, run and attempt before importing
+  that producer's final runtime bytes.
+- `verifyCapabilityCanonicalVectors` checks the shared normative fixture in
+  the isolated Gradle project; `exportToolchainRelease` depends on it.
 
 ## Contracts
 
@@ -28,6 +33,16 @@ product runtime bytes. Do not rebuild or strip the runtime for the extension.
 Check its required strong, defined, default-visible dynamic function exports.
 Keep the existing app shared-library inspector unchanged; executable inspection
 requires its own entry-point, interpreter, PIE, dependency and alignment gates.
+Check the complete `PT_DYNAMIC` memory range within one `PT_LOAD`, its file
+extent mapping and `p_filesz <= p_memsz`. Reject every RPATH/RUNPATH. The actual
+APK `lib/` inventory must equal the four declared driver/runtime members.
+
+Host validation compares the Linux archive member with the current bundle
+runtime before linking. Android validation extracts the two current product
+split APK runtimes without stripping. Reports use
+`qfli-toolchain-script-validation-<platform>-<run>-<attempt>` outside `app-*`,
+with `release_eligible=false` and `next_uid_execution=not_run`. These reports
+are not candidate, gate or promotion evidence. Preserve the 23 app roots.
 
 The selected Android actions are Lua run and nonexecuting compile. Commands are
 empty and `nestedPath=false`. OHOS actions remain empty until the accepted Core
@@ -68,6 +83,10 @@ supplies no request input and applies Lua's staged regular `input.txt` fallback.
 Keep explicit deadline/cancel causes distinct from ordinary script exit codes.
 Next owns process-tree supervision and stop confirmation. Worker exit alone is
 not proof that every descendant or lease has retired.
+Keep direct-worker reaping nonblocking through the drain deadline. On forced
+stream closure, EOF-finalize both UTF-8 decoders under the existing output quota
+and report truncation. Hosted fixtures own a process group and retire it even
+after its leader exits; bound their leader reap as well.
 
 ## Validation & Error Matrix
 
@@ -101,6 +120,10 @@ Check both Android ABIs, every ELF load alignment, dependency closure, final APK
 inventory/metadata and exact product-runtime byte equality. Keep the existing
 23 application roots and downloaded verifier intact. Real Next-UID execution on
 both frozen emulator profiles remains a separate gate from host protocol tests.
+Use equal-length differing runtime bytes to exercise the digest gate. Rebind
+archive receipts when testing member rejection, so an earlier archive checksum
+failure cannot mask the intended assertion. Preserve pre-export tool evidence
+when an export fails, without changing failed/non-promotable report fields.
 When adding a tracked spec, update `.trellis/portable-files.json` in the same
 change. The source gate requires the complete tracked spec inventory.
 

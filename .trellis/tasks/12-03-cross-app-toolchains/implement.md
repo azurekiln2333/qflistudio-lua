@@ -7,7 +7,29 @@ complete. Amendment 3 `2ceb001003b4185b01544242116bb7fb0d07e1e4` now owns
 canonical string/queryModes and ABI/NUL boundaries. Amendment 2's Android parser
 and project-snapshot rules remain. Baseline is main
 `b708c83949ab552039a06a1335d512c4b2249162`.
-No cross-app implementation or acceptance is claimed yet.
+Cross-app runtime acceptance remains pending.
+
+## December 3 source checkpoint
+
+- `ec3e153057a1094ea487a6761e486e9c601894b6` adds the bounded native driver
+  and hosted protocol/lifecycle regression sources.
+- `de54427e02b1d1d5a7c4359d89e03ea43c70f92d` fixes canonical Unicode
+  serialization and attaches the shared vectors to the Android export task.
+- `7e2055fc62fe6852abd0960fbb6dd7bdf40bd407` adds separate ELF/APK package
+  verification and negative fixtures, including dynamic memory extent checks.
+- `1c21b4e` wires host and Android validation after their actual product builds.
+  These outputs remain non-promotable; existing app download roots stay intact.
+
+Source implementation is present; exact-head hosted results are pending.
+Next's owner reconfirmed that green harness/generator/upload/verifier pins are
+undelivered. Core S3 has no accepted green API receipt. Keep the existing Core
+pin and empty OHOS actions until those owner handoffs.
+
+During this checkpoint, p5 executed a local Python `ast.parse` syntax check on
+the two build-helper sources despite the cloud-only policy. Root observed the
+command in its pane, stopped local validation, and reassigned the remaining
+source corrections to p2. This check is not acceptance evidence. All required
+compilation, tests and package verification still require Actions results.
 
 ## Ordered work
 
