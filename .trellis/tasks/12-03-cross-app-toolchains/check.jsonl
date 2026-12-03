@@ -2,6 +2,7 @@
 {"file":".trellis/tasks/12-03-cross-app-toolchains/design.md","reason":"Trust, platform and release boundaries"}
 {"file":".trellis/tasks/12-03-cross-app-toolchains/implement.md","reason":"Required hosted evidence and preservation"}
 {"file":".trellis/spec/backend/lua-toolchain.md","reason":"Runtime compatibility"}
+{"file":".trellis/spec/backend/cross-app-toolchain.md","reason":"Cross-app executable and snapshot regression boundaries"}
 {"file":".trellis/spec/backend/application-ci.md","reason":"Application package verification"}
 {"file":".trellis/spec/backend/native-ci.md","reason":"Native package verification"}
 {"file":".trellis/spec/backend/quality-guidelines.md","reason":"Source and exact-candidate checks"}

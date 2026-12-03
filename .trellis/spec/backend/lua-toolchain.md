@@ -53,6 +53,14 @@ there and removes it on close, GC, or state shutdown. Never fall back to `/tmp`,
 process TEMP or cwd. POSIX creation uses mode 0600; Windows uses wide-path
 exclusive creation. This contract applies to ordinary and debugger states.
 
+The separate cross-app executable has a different ownership boundary. Its
+`projectRoot` is the complete sealed Next snapshot, so `os.tmpname()` and
+`io.tmpfile()` must use session-owned writable output storage instead. Do not
+copy the embedded FFI's project-root temporary-file policy into that executable.
+See [Cross-app Toolchain](./cross-app-toolchain.md) for its admission, snapshot,
+runtime-byte and hosted-evidence contracts. This exception does not change the
+ordinary or debugger FFI states described above.
+
 Debugger VM calls stay on one persistent worker. Only atomic pause/stop flags
 cross threads. Line/count hooks yield before the stopped line executes; paused
 time is excluded from execution limits. Inspect bounded primitive locals without
