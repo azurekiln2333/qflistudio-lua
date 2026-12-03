@@ -44,6 +44,14 @@ split APK runtimes without stripping. Reports use
 with `release_eligible=false` and `next_uid_execution=not_run`. These reports
 are not candidate, gate or promotion evidence. Preserve the 23 app roots.
 
+The native-only Android release enables R8 with `isMinifyEnabled=true` to remove
+unused AGP-generated classes. `compileReleaseJavaWithJavac NO-SOURCE` alone does
+not prove an APK contains no DEX: generated R classes bypass that compilation.
+Keep `buildConfig=false`, resource shrinking disabled, `keepDebugSymbols` and
+both strict no-DEX inspectors. Require normal R8/package/export success and final
+native/data/runtime byte equality. Never remove DEX by rewriting an exported ZIP
+or relaxing its inventory checks.
+
 The selected Android actions are Lua run and nonexecuting compile. Commands are
 empty and `nestedPath=false`. OHOS actions remain empty until the accepted Core
 receiver implementation is integrated. A real implementation and hosted evidence

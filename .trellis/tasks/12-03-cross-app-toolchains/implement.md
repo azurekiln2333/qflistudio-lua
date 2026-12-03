@@ -66,7 +66,63 @@ results nor host protocol tests establish Next-UID, OHOS or release acceptance.
 - `b5e0f887c1f90edb8aba547a2f03538c6e26f0fd` corrects the Lua fixtures and
   covers real EOF on stdout, stderr and result pipes while a worker remains
   live. Hosted fixtures own bounded child cleanup. Production semantics stay
-  unchanged. Exact-head host execution remains pending.
+  unchanged. Its host execution passed in the checkpoints below.
+
+## Hosted checkpoint at 4bae0e4
+
+Source `4bae0e427d3748bc4b6b3b3413d94f4b24bc09ab` has three successful
+PR workflows, each at attempt 1. These receipts validate this source only.
+
+- Apps `47133439307`: all eight producers and downloaded-application verifier
+  `144388477217` succeeded. The verifier retained the existing 23 app roots.
+- Linux job `144349036736` passed the real-product-runtime driver step.
+  CTest reported 1/1 protocol tests passed; the Python driver suite reported
+  `OK`. This is hosted protocol execution, not installed Next-UID execution.
+- Android job `144349036892` passed `minifyReleaseWithR8`, `packageRelease`
+  and `exportToolchainRelease`; Gradle reported `BUILD SUCCESSFUL in 29s`.
+  The independent inspector reported `static_package_checks_passed`, including
+  the strict no-DEX/native/data/runtime-equality checks. The output is unsigned
+  and non-promotable. Installation, Next UID and official signing are untested.
+- Native `47133439624`: nine producers and the downloaded-native verifier
+  succeeded. The watcher's supplied verifier job ID was withdrawn because its
+  final confirmation did not capture that ID; it is not recorded as evidence.
+- Quality `47133439325`: source `144349034004`, Linux `144349033860`,
+  Windows `144349033749` and acceptance `144366129901` all succeeded.
+
+The preceding `33335dca8c16f30298a734db70551fa528917953` checkpoint exposed
+the precise Android failure in Apps `47091199984`, job `144200310435`:
+`This extension must not contain application Dex code`. Complete failed-command
+logging made the cause visible. The fix in `4bae0e4` enables R8 for unused
+AGP-generated classes and preserves both no-DEX checks and exact runtime bytes.
+That earlier run's Linux job `144200310555` passed CTest 1/1 and 24 Python
+driver tests; Quality `47091199908` succeeded at that earlier source.
+
+## Remaining integration and independent record checks
+
+PR #2 remains draft while the delivery work below is unfinished. Component CI
+success does not satisfy Next-UID, OHOS, authenticated promotion or final-main
+acceptance. No candidate/gate/promotion workflow or release selector is enabled.
+
+Core delivered source candidate `009fbc3c23860780f9383a4c994fa95b3334b6b8`
+for codec/catalog/dispatch and the injected-port receiver. It is not an accepted
+merged-green pin. Revised source receipt
+`b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` adds typed preparation control;
+Lua source review and accepted green delivery remain pending. Artifact publication
+must follow the synchronous runtime ownership-handle return. Lua retains Core pin
+`8e031313ffc8d531c5a6b4d131f721f35da04c86` and empty OHOS actions.
+Next's actual UID harness, uploader and verifier remain undelivered. Root read
+amendment 4 receipt `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`; its Lua
+opaque-token adaptation and new hosted A45 coverage are the next source chunk.
+
+Root authorized p2 to add only `tools/ci_toolchain_records.py` and its test
+module. p3 reviewed this limited same-producer design against exact amendment 3.
+The pure checks cover closed canonical provenance, explicitly supplied expected
+producer/pins, candidate descriptors and the original three member bytes.
+Every non-null runtime producer is rejected as unsupported. Such checks cannot
+authenticate API/job/attempt truth, direct upload outputs, runtime recipe/source
+closure, actual APK contents or OIDC identities. These remain external gates.
+Implementation and new exact-head hosted tests are pending; synthetic fixtures
+are not real receipts or release eligibility.
 
 ## Ordered work
 

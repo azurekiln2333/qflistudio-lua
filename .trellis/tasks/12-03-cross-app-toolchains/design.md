@@ -113,9 +113,14 @@ actual Core codec/catalog/receiver APIs and immutable Next harness/generator/
 verifier pins before wiring. Do not invent APIs, floating refs or pass receipts.
 Independent native and packaging work can proceed while these are delivered.
 
-Core's owner confirmed on December 3 that no S3 implementation source, exported
-API or green implementation receipt exists yet. Keep OHOS actions empty until
-that accepted handoff. A Core research receipt is not an implementation pin.
+Core subsequently supplied source candidate
+`009fbc3c23860780f9383a4c994fa95b3334b6b8` for its codec/catalog/dispatch and
+injected-port receiver. It has no accepted merged-green implementation receipt.
+Core acknowledged the preparation deadline/cancellation port gap and delivered
+revised source `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5`. Lua source review
+and accepted green delivery remain pending. Artifact publication must follow
+the synchronous runtime ownership-handle return. Keep OHOS actions empty and
+the selected Core pin unchanged until that handoff is accepted and integrated.
 
 Review dispositions: research describes in-app Lua analyze, but the selected v1
 action boundary is run and proven compile. Add no analyze from that research.

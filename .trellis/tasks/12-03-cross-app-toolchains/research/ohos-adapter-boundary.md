@@ -2,7 +2,7 @@
 
 ## Scope and evidence status
 
-This note records the Lua-owned integration boundary for the frozen cross-app toolchain contract at Next commit `a22773e89f6a04bfcb3006342c10da84fd1217cb`. It is source-backed planning, not implementation, a Core API receipt, build evidence, or acceptance. The Core owner has confirmed that no S3 implementation candidate, green SHA, or exported API is available. Keep Lua's selected Core pin at `8e031313ffc8d531c5a6b4d131f721f35da04c86`; OHOS cross-app execution remains unavailable until the shared handoff exists and is integrated.
+This note records the Lua-owned integration boundary introduced by Next amendment 1 at `a22773e89f6a04bfcb3006342c10da84fd1217cb` and retained by amendment 3 at `2ceb001003b4185b01544242116bb7fb0d07e1e4`. It is source-backed planning, not implementation or acceptance. Core subsequently delivered source candidate `009fbc3c23860780f9383a4c994fa95b3334b6b8`, but no accepted merged-green handoff. Core confirmed that preparation ports required typed deadline/stop notification; revised source receipt `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` is delivered for Lua source review, with accepted green delivery pending. Unsettled preparation must retain session ownership. Artifact publication must follow the synchronous `startRuntime` ownership-handle return. Keep Lua's selected Core pin at `8e031313ffc8d531c5a6b4d131f721f35da04c86`; OHOS cross-app execution remains unavailable until the accepted shared handoff is integrated.
 
 ## Existing Lua runtime surface
 
