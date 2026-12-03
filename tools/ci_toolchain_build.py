@@ -63,6 +63,7 @@ def run(command, log, *, env=None, timeout=1200):
     command = [str(part) for part in command]
     print("+ " + " ".join(command), flush=True)
     log.parent.mkdir(parents=True, exist_ok=True)
+    result = None
     with log.open("x", encoding="utf-8") as stream:
         stream.write("Command: " + repr(command) + "\n\n")
         stream.flush()
@@ -72,7 +73,10 @@ def run(command, log, *, env=None, timeout=1200):
         finally:
             stream.flush()
             output = log.read_text(encoding="utf-8", errors="replace")
-            print(output[-12000:], flush=True)
+            if result is None or result.returncode:
+                print(output, flush=True)
+            else:
+                print(output[-12000:], flush=True)
     if result.returncode:
         app.annotate_command_failure(log, result.returncode, output)
         raise RuntimeError(f"Command failed ({result.returncode}); see {log.name}")

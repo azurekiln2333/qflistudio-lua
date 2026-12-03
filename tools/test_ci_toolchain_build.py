@@ -84,6 +84,57 @@ class ToolchainBuildBoundaryTests(unittest.TestCase):
                                  "sha256": hashlib.sha256(contents).hexdigest()}]
         (product_root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
+    def test_failed_command_prints_full_output_before_long_tail_and_still_raises(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory).resolve() / "reports/failed-command.log"
+            cause = "What went wrong: synthetic Gradle task failure"
+            payload = cause + "\n" + "trailing diagnostic output\n" * 600
+            self.assertNotIn(cause, payload[-12000:])
+            console = io.StringIO()
+
+            def failed_command(command, **kwargs):
+                kwargs["stdout"].write(payload)
+                return ci.subprocess.CompletedProcess(command, 7)
+
+            with patch.object(ci.subprocess, "run", side_effect=failed_command) as run, \
+                    patch.object(app, "annotate_command_failure") as annotate, \
+                    patch.object(ci.sys, "stdout", console):
+                with self.assertRaisesRegex(RuntimeError, r"Command failed \(7\); see failed-command\.log"):
+                    ci.run(["fixture-command", "--fixture"], log, timeout=37)
+            saved = log.read_text(encoding="utf-8")
+            self.assertEqual(saved, "Command: ['fixture-command', '--fixture']\n\n" + payload)
+            self.assertEqual(console.getvalue(), "+ fixture-command --fixture\n" + saved + "\n")
+            self.assertIn(cause, console.getvalue())
+            annotate.assert_called_once_with(log, 7, saved)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.kwargs["stderr"], ci.subprocess.STDOUT)
+            self.assertEqual(run.call_args.kwargs["timeout"], 37)
+            self.assertIs(run.call_args.kwargs["check"], False)
+
+    def test_successful_command_prints_only_bounded_tail_but_retains_full_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory).resolve() / "reports/successful-command.log"
+            early = "early successful command output"
+            payload = early + "\n" + "successful trailing output\n" * 600
+            self.assertNotIn(early, payload[-12000:])
+            console = io.StringIO()
+
+            def successful_command(command, **kwargs):
+                kwargs["stdout"].write(payload)
+                return ci.subprocess.CompletedProcess(command, 0)
+
+            with patch.object(ci.subprocess, "run", side_effect=successful_command) as run, \
+                    patch.object(app, "annotate_command_failure") as annotate, \
+                    patch.object(ci.sys, "stdout", console):
+                output = ci.run(["fixture-command", "--fixture"], log)
+            saved = log.read_text(encoding="utf-8")
+            self.assertEqual(saved, "Command: ['fixture-command', '--fixture']\n\n" + payload)
+            self.assertEqual(output, payload)
+            self.assertEqual(console.getvalue(), "+ fixture-command --fixture\n" + saved[-12000:] + "\n")
+            self.assertNotIn(early, console.getvalue())
+            annotate.assert_not_called()
+            run.assert_called_once()
+
     def test_export_filter_accepts_only_exact_strong_default_defined_functions(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()

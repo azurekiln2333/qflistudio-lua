@@ -20,7 +20,7 @@ Cross-app runtime acceptance remains pending.
 - `1c21b4e` wires host and Android validation after their actual product builds.
   These outputs remain non-promotable; existing app download roots stay intact.
 
-Source implementation is present; exact-head hosted results are pending.
+Source implementation is present; cross-app acceptance remains pending.
 Next's owner reconfirmed that green harness/generator/upload/verifier pins are
 undelivered. Core S3 has no accepted green API receipt. Keep the existing Core
 pin and empty OHOS actions until those owner handoffs.
@@ -30,6 +30,43 @@ the two build-helper sources despite the cloud-only policy. Root observed the
 command in its pane, stopped local validation, and reassigned the remaining
 source corrections to p2. This check is not acceptance evidence. All required
 compilation, tests and package verification still require Actions results.
+
+## Hosted checkpoint at f0b82ea
+
+Source `f0b82ea82ab8fcece6adbc67e8791038623b9399` has the following
+attempt-1 evidence. These results do not validate a later fix commit.
+
+- Native run `47050970129` succeeded: nine producers and downloaded-payload
+  verifier `144071715794`. This is the existing Native workflow boundary.
+- Quality run `47050970489` succeeded: source `144064065582`, Linux
+  `144064065962`, Windows `144064066153` and acceptance `144076145915`.
+  The raw malformed ZIP-name fixture now passes the hosted helper suites.
+- Apps run `47050970122` exposed two Linux driver fixture failures in job
+  `144062730176` after successful product build, driver compilation and CTest.
+  The Python suite ran 24 tests. Lua's second `require` return reached stdout,
+  and standard-stream close refusal raised before the intended timeout loop.
+- The same Apps attempt exposed an Android export gate failure in job
+  `144062730361`: `verify_exports` reported all 24 required Lua functions
+  missing at `2026-12-03T07:23:43.0157098Z`. The product APK build completed;
+  extension validation did not pass. The SDK helper resolved the llvm-readelf
+  alias to llvm-readobj and invoked its structured output mode. The parser
+  expected readelf columns. The fix preserves the validated invocation alias;
+  it does not relax export checks or change product runtime bytes.
+
+Fixes require new exact-head hosted runs. Neither successful Native/Quality
+results nor host protocol tests establish Next-UID, OHOS or release acceptance.
+
+## Follow-up corrections
+
+- `2194cff2166a7cdaf1186dde00ae2e9d198609c9` preserves SDK invocation aliases.
+  Quality `47076578794`, attempt 1, succeeded with acceptance `144154256040`.
+  Apps `47076578769` reached Gradle export in Android job `144149287684` and
+  failed after 46 executed tasks. The retained job-log tail omitted the actual
+  Gradle cause. That cause requires full failed-command output on a new run.
+- `b5e0f887c1f90edb8aba547a2f03538c6e26f0fd` corrects the Lua fixtures and
+  covers real EOF on stdout, stderr and result pipes while a worker remains
+  live. Hosted fixtures own bounded child cleanup. Production semantics stay
+  unchanged. Exact-head host execution remains pending.
 
 ## Ordered work
 

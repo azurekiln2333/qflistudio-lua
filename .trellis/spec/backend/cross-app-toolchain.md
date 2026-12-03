@@ -136,6 +136,13 @@ streams use `io_noclose`; `assert(io.stdout:close())` raises before a timeout
 loop. Exercise a live worker with closed pipes through the hosted C syscall
 fixture, without changing production Lua semantics or adding wire test keys.
 
+Validate SDK executable aliases against their resolved in-SDK targets, but
+invoke the alias path. LLVM selects readelf/readobj output by invocation name.
+Keep strong defined/default-visible function checks and cover alias collapse
+with a contained symlink fixture. Print complete failed command output in the
+hosted job log, so an early Gradle cause survives a long trailing stack trace.
+Successful commands may retain bounded console output; keep full saved logs.
+
 ## Wrong vs Correct
 
 - Wrong: use the embedded FFI's project-root temporary files in a sealed input.
