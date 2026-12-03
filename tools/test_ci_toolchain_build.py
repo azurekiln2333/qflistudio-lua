@@ -252,15 +252,77 @@ class ToolchainBuildBoundaryTests(unittest.TestCase):
             tools.mkdir(parents=True)
             binary = tools / "cmake.real"
             binary.write_text("hosted fixture", encoding="utf-8")
+            binary.chmod(0o755)
             link = tools / "cmake"
             link.symlink_to(binary.name)
-            self.assertEqual(ci.sdk_tool(link, sdk), binary.resolve())
+            self.assertEqual(ci.sdk_tool(link, sdk), link)
             outside = root / "outside-tool"
             outside.write_text("outside", encoding="utf-8")
+            outside.chmod(0o755)
             escape = tools / "ninja"
             escape.symlink_to(outside)
             with self.assertRaisesRegex(RuntimeError, "contained by the configured SDK"):
                 ci.sdk_tool(escape, sdk)
+
+    def test_android_readelf_alias_preserves_invocation_basename_and_rejects_escape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            sdk = root / "sdk"
+            tools = sdk / "ndk/27.0.12077973/toolchains/llvm/prebuilt/linux-x86_64/bin"
+            tools.mkdir(parents=True)
+            readobj = tools / "llvm-readobj"
+            readobj.write_text("synthetic SDK tool; never executed", encoding="utf-8")
+            readobj.chmod(0o755)
+            alias = tools / "llvm-readelf"
+            alias.symlink_to(readobj.name)
+            readelf = ci.sdk_tool(alias, sdk)
+            runtime = root / RUNTIME
+            runtime.write_bytes(b"synthetic runtime input")
+            nm = "luaL_loadbufferx T 1aca8 54\n"
+            dynsym = "  1: 000000000001aca8 84 FUNC GLOBAL DEFAULT 13 luaL_loadbufferx\n"
+            readobj_symbols = (
+                "  Symbol {\n    Name: luaL_loadbufferx (1794)\n    Value: 0x1ACA8\n"
+                "    Size: 84\n    Binding: Global (0x1)\n    Type: Function (0x2)\n"
+                "    Other: 0\n    Section: .text (0xD)\n  }\n"
+            )
+
+            def tool_output(command, log, **kwargs):
+                if str(log).endswith("-nm.log"):
+                    return nm
+                if str(log).endswith("-dynsym.log"):
+                    return dynsym if Path(command[0]).name == "llvm-readelf" else readobj_symbols
+                return "ELF header and program headers"
+
+            with patch.object(ci, "required_exports", return_value=(
+                    ["luaL_loadbufferx"], {"path": "fixture", "sha256": "0" * 64})), \
+                    patch.object(ci, "run", side_effect=tool_output) as run, \
+                    patch.object(app, "require_exports") as bridge_gate:
+                receipt = ci.verify_exports(runtime, "llvm-nm", readelf, root / "reports", "alias")
+            self.assertEqual(readelf, alias)
+            self.assertEqual(readelf.resolve(strict=True), readobj)
+            self.assertEqual(receipt["defined_function_count"], 1)
+            self.assertEqual([call.args[0][0] for call in run.call_args_list[1:]], [alias, alias])
+            bridge_gate.assert_called_once_with({"luaL_loadbufferx"}, "lua")
+            outside = root / "llvm-readobj"
+            outside.write_text("outside SDK tool; never executed", encoding="utf-8")
+            outside.chmod(0o755)
+            escape = sdk / "escape/llvm-readelf"
+            escape.parent.mkdir()
+            escape.symlink_to(outside)
+            with self.assertRaisesRegex(RuntimeError, "contained by the configured SDK"):
+                ci.sdk_tool(escape, sdk)
+
+    def test_sdk_tool_rejects_nonexecutable_contained_target(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sdk = Path(directory).resolve() / "sdk"
+            sdk.mkdir()
+            target = sdk / "llvm-readobj"
+            target.write_text("nonexecutable fixture; never executed", encoding="utf-8")
+            target.chmod(0o644)
+            alias = sdk / "llvm-readelf"
+            alias.symlink_to(target.name)
+            with self.assertRaisesRegex(RuntimeError, "executable regular file"):
+                ci.sdk_tool(alias, sdk)
 
     def test_sdk_tool_rejects_source_links_and_non_sdk_native_files(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -163,13 +163,16 @@ def verify_exports(runtime, nm, readelf, reports, label):
 
 
 def sdk_tool(path, sdk_root):
-    """Resolve an SDK-owned tool, allowing only links that remain inside the SDK."""
+    """Validate an SDK-owned executable while preserving its invocation alias."""
     sdk_root = Path(sdk_root).resolve(strict=True)
-    resolved = Path(path).resolve(strict=True)
-    require(resolved.is_relative_to(sdk_root) and resolved.is_file()
-            and stat.S_ISREG(resolved.stat().st_mode),
-            "Android SDK tool is not a regular file contained by the configured SDK")
-    return resolved
+    path = Path(path).absolute()
+    resolved = path.resolve(strict=True)
+    require(path.is_relative_to(sdk_root) and resolved.is_relative_to(sdk_root)
+            and resolved.is_file() and stat.S_ISREG(resolved.stat().st_mode)
+            and os.access(resolved, os.X_OK),
+            "Android SDK tool is not an executable regular file contained by the configured SDK")
+    # LLVM dispatches llvm-readelf versus llvm-readobj by the invoked basename.
+    return path
 
 
 def native_input(path, label):
