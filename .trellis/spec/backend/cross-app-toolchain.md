@@ -3,12 +3,12 @@
 ## Scope / Trigger
 
 Read before changing `native/toolchain/`, `android/toolchain/`, `toolchain/`,
-or `tools/ci_toolchain_*.py`. The normative Next input is amendment 2 at
-`9e74ae678acf87573700161c38bc83e4aa09334f`, under
-`.trellis/tasks/12-02-cross-app-toolchains/`. Its Android parser/snapshot rules
-supersede amendment 1. OHOS, capabilities and release records retain amendment
-1's rules. Read exact Git objects; a contract commit is not an implementation
-or acceptance receipt.
+or `tools/ci_toolchain_*.py`. The normative Next input is amendment 3 at
+`2ceb001003b4185b01544242116bb7fb0d07e1e4`, under
+`.trellis/tasks/12-02-cross-app-toolchains/`. It specifies canonical capability
+strings/queryModes and compiled-ABI/semantic-NUL admission. Amendment 2's Android
+parser/snapshot rules and amendment 1's OHOS/release rules remain. Read exact Git
+objects; a contract commit is not an implementation or acceptance receipt.
 
 ## Signatures
 
@@ -39,6 +39,17 @@ or nesting ceilings. Preserve valid JSON numeric tokens until semantic checks.
 Duplicate decoded keys at any depth, unknown envelope/lease keys and invalid
 correlation/lease reject before `accepted`. A trusted envelope with invalid
 semantic fields receives `accepted` followed by its correlated error.
+Valid escaped NUL in entry/argv is semantic invalidity after acceptance; it must
+not be rejected by the syntax parser. The lease ABI must equal the compiled
+driver ABI before acceptance.
+
+Canonical capability strings use recursive scalar-value key ordering, exact
+frozen escaping and literal valid Unicode without normalization. Reject NUL,
+unpaired surrogates, duplicate decoded keys and noninteger numbers. Keep array
+order, omit BOM and final LF, and use the shared normative vectors in
+`toolchain/capability-canonical-vectors.json`. queryModes is required only for
+query actions, with nonempty unique statement/script values; Lua run/compile
+descriptors forbid it.
 
 Lease `longVersionCode` is a positive canonical decimal string bounded by
 9223372036854775807. Entry paths obey the frozen 240-UTF-8-byte and 64-component
@@ -65,6 +76,8 @@ not proof that every descendant or lease has retired.
 | Malformed syntax, duplicate key or untrusted lease | No stdout; fixed bounded stderr including LF; exit 2 |
 | Valid fractional/exponent token in integer-only semantic field | Accepted, then correlated rejection without coercion |
 | Valid large/deep unknown semantic option | Accepted, then semantic rejection; no invented parser ceiling |
+| Supported lease ABI differs from compiled driver ABI | Reject before accepted |
+| Valid escaped NUL in entry/argv | Accepted, then bad_request |
 | Absent input versus explicitly empty input | Apply staged fallback only when `stdinPresent=false` |
 | Shared library substituted for driver | Executable inspection fails |
 | Extension runtime differs from same-attempt product runtime | Package validation fails |
@@ -88,6 +101,8 @@ Check both Android ABIs, every ELF load alignment, dependency closure, final APK
 inventory/metadata and exact product-runtime byte equality. Keep the existing
 23 application roots and downloaded verifier intact. Real Next-UID execution on
 both frozen emulator profiles remains a separate gate from host protocol tests.
+When adding a tracked spec, update `.trellis/portable-files.json` in the same
+change. The source gate requires the complete tracked spec inventory.
 
 ## Wrong vs Correct
 

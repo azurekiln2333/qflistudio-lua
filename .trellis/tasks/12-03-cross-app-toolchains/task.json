@@ -2,7 +2,7 @@
   "id": "cross-app-toolchains",
   "name": "cross-app-toolchains",
   "title": "Deliver the Lua Android and OHOS cross-app toolchains",
-  "description": "Implement the approved Lua boundary of Next amendment 1, with genuine Android executables, a universal extension APK, shared OHOS receiver integration and exact-source hosted evidence.",
+  "description": "Implement the approved Lua boundary of Next amendment 3, with genuine Android executables, a universal extension APK, shared OHOS receiver integration and exact-source hosted evidence.",
   "status": "in_progress",
   "dev_type": "fullstack",
   "scope": "toolchain",
@@ -24,8 +24,8 @@
   "notes": "The user authorized continuation and parallel Pi implementation on December 3. Keep the archived rollout and its preserved runtime pointers unchanged. Root owns Git and CI. Core and Next implementation pins await owner delivery; no integration or availability claim substitutes a contract SHA for implementation evidence.",
   "meta": {
     "contract_repository": "azurekiln2333/qflistudio-next",
-    "contract_sha": "9e74ae678acf87573700161c38bc83e4aa09334f",
-    "previous_contract_sha": "a22773e89f6a04bfcb3006342c10da84fd1217cb",
+    "contract_sha": "2ceb001003b4185b01544242116bb7fb0d07e1e4",
+    "previous_contract_sha": "9e74ae678acf87573700161c38bc83e4aa09334f",
     "baseline_sha": "b708c83949ab552039a06a1335d512c4b2249162",
     "selected_core_sha": "8e031313ffc8d531c5a6b4d131f721f35da04c86",
     "preserved_untracked_path": "icon/"

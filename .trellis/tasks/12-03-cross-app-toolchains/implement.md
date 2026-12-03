@@ -3,8 +3,9 @@
 ## Current state
 
 Implementation authorized December 3. Amendment 1 source review and ACK are
-complete; amendment 2 `9e74ae678acf87573700161c38bc83e4aa09334f` now owns
-Android parser and project-snapshot boundaries. Baseline is main
+complete. Amendment 3 `2ceb001003b4185b01544242116bb7fb0d07e1e4` now owns
+canonical string/queryModes and ABI/NUL boundaries. Amendment 2's Android parser
+and project-snapshot rules remain. Baseline is main
 `b708c83949ab552039a06a1335d512c4b2249162`.
 No cross-app implementation or acceptance is claimed yet.
 
@@ -34,6 +35,8 @@ No cross-app implementation or acceptance is claimed yet.
 
 - Strict request types, duplicate/unknown keys, malformed Unicode, missing fields,
   closed lease/session validation and no effects before full validation.
+- Compiled ABI mismatch before acceptance, semantic escaped NUL after acceptance,
+  and both serializers against the four shared canonical byte/digest vectors.
 - No stdout and fixed bounded stderr/exit 2 before correlation; accepted lease
   and correlated semantic errors afterward; exact sequence and terminal rules.
 - Finite absent/empty/nonempty stdin, project input fallback and EOF; argv and

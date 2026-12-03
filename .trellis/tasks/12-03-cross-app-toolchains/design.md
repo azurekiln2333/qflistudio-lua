@@ -2,16 +2,21 @@
 
 ## Normative inputs
 
-Read Next Git object `9e74ae678acf87573700161c38bc83e4aa09334f` directly.
-Its design blob is `e791debc8f9518009ba3b412461cce8ca1244cae`.
-Amendment 2 supersedes amendment 1's Android parser and snapshot boundaries.
-The predecessor is `a22773e89f6a04bfcb3006342c10da84fd1217cb`; its OHOS,
-capability and release-record contracts remain in force.
+Read Next Git object `2ceb001003b4185b01544242116bb7fb0d07e1e4` directly.
+Its design blob is `8117175f49c174d190b340e29d4851a4bc8dba34`.
+Amendment 3 specifies capability canonical bytes and queryModes, compiled-driver
+ABI admission and semantic escaped NUL. Its predecessor amendment 2,
+`9e74ae678acf87573700161c38bc83e4aa09334f`, retains the Android parser and
+snapshot boundaries. Amendment 1 at
+`a22773e89f6a04bfcb3006342c10da84fd1217cb` retains OHOS and release records.
 The normative files are `design.md`, `implement.md`,
 `research/capability-matrix.md` and the five `release-gate/` files beneath
 `.trellis/tasks/12-02-cross-app-toolchains/`. Their schema is not copied or
 changed independently here. Release record provenance originates at
 `21805d9fdb77d5c4eabfe4e928a6cbb41c768399` in qflistudio-release.
+The canonical primitive vectors are copied unchanged from the exact Next object
+`research/capability-canonical-vectors.json` to
+`toolchain/capability-canonical-vectors.json` for both hosted serializers.
 
 ## Behavior gap and owners
 
@@ -56,6 +61,9 @@ The closed lease version is a positive canonical decimal string bounded to
 9223372036854775807. Valid fractional/exponent JSON syntax survives parsing;
 integer-only semantic fields reject it after `accepted`, without coercion.
 Duplicate decoded keys and unknown envelope/lease keys reject before correlation.
+Lease ABI must equal the running driver's compiled ABI before acceptance.
+Valid escaped NUL in semantic entry/argv survives syntax parsing and receives
+`accepted` then `bad_request`. Capability strings retain their independent NUL ban.
 Entry paths are at most 240 UTF-8 bytes with the frozen forbidden characters
 and segments. Next supplies a complete private input snapshot bounded to 32 MiB,
 4096 regular files and 64 components per relative path. Separately inventoried
@@ -63,6 +71,13 @@ SDK/assets do not count toward that input budget. Keep outputs, HOME and TMPDIR
 in separate writable session locations. Traversal must support search-only
 ancestors while retaining no-follow and final file checks. These leases prevent
 cooperating component races, not hostile same-UID writes.
+
+Capability JSON sorts decoded object keys by Unicode scalar value recursively.
+Use the frozen string escape spelling, literal permitted Unicode, array order,
+no normalization, BOM or trailing LF. Execute all four normative byte/digest
+vectors on hosted runners. Only query actions may contain queryModes, which must
+be a nonempty unique statement/script list. Lua's selected run/compile actions
+therefore reject that field.
 
 OHOS authenticates system caller identity and trusted session/callback binding
 before any state or callback side effects. Core owns the single pending envelope,
@@ -107,3 +122,5 @@ action boundary is run and proven compile. Add no analyze from that research.
 Hosted regressions must explicitly cover the entire pre-accept rejection tuple.
 Amendment 2 adds A37-A41 for rejection, semantic numeric tokens, lease/path
 validation, complete snapshot ownership and non-root search-only traversal.
+Amendment 3 adds A42-A44 for canonical strings, queryModes, compiled ABI and
+semantic NUL. It adds no HTTP draft, acquisition or signature-classifier contract.
