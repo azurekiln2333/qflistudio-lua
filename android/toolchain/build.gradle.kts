@@ -620,7 +620,8 @@ android {
     buildFeatures.buildConfig = false
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            // Unused generated classes must not enter this native-only APK.
+            isMinifyEnabled = true
             isShrinkResources = false
             signingConfig = null
         }
