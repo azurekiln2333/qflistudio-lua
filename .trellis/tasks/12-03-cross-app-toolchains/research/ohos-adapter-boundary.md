@@ -2,7 +2,24 @@
 
 ## Scope and evidence status
 
-This note records the Lua-owned integration boundary introduced by Next amendment 1 at `a22773e89f6a04bfcb3006342c10da84fd1217cb` and retained by amendment 3 at `2ceb001003b4185b01544242116bb7fb0d07e1e4`. It is source-backed planning, not implementation or acceptance. Core subsequently delivered source candidate `009fbc3c23860780f9383a4c994fa95b3334b6b8`, but no accepted merged-green handoff. Core confirmed that preparation ports required typed deadline/stop notification; revised source receipt `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` is delivered for Lua source review, with accepted green delivery pending. Unsettled preparation must retain session ownership. Artifact publication must follow the synchronous `startRuntime` ownership-handle return. Keep Lua's selected Core pin at `8e031313ffc8d531c5a6b4d131f721f35da04c86`; OHOS cross-app execution remains unavailable until the accepted shared handoff is integrated.
+This note records the Lua-owned integration boundary introduced by Next amendment 1 at `a22773e89f6a04bfcb3006342c10da84fd1217cb` and retained by amendment 3 at `2ceb001003b4185b01544242116bb7fb0d07e1e4`. The current Next contract is amendment 4 at `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, design blob `9ea3fe76c25afe3e007d338c06b15d4dd84892fc`. This is source-backed planning, not implementation or acceptance.
+
+Reviewed immutable Core source objects:
+
+- `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` is the implementation source candidate. It changes `interop/ohos/receiver/v1/{index,receiver_host,session_registry,types}.ets` and `tool/interop/tests/receiver/host.test.ts`.
+- `080ba8b8494871396beab8b12f0721f74963bbea` contains the implementation and corrected guide. `docs/interop-toolchains.md` and `.trellis/spec/backend/toolchain-interop.md` document the same lifecycle. Read the guide for intent and the implementation for exact members.
+
+Source review of these two commits is complete. Accepted merged-green delivery remains missing. The delivered source receipts are not an approved consumer pin or hosted acceptance evidence. Unsettled preparation must retain session ownership. Artifact publication is accepted only after the synchronous `startRuntime` handle returns. Keep Lua's selected Core pin at `8e031313ffc8d531c5a6b4d131f721f35da04c86` and its OHOS action profile empty until the accepted handoff is integrated and validated.
+
+## Current delivery status
+
+- Source review: complete for `b8c1de9` (implementation) and `080ba8b` (guide).
+- Accepted merged-green handoff: missing. The owner must supply the approved immutable implementation pin and its hosted-green receipt.
+- Lua platform/runtime bridge: not implemented. No Dart owner adapter, no ArkTS registration, no Flutter<->receiver seam exists in this repository.
+- OS stage/grant ports: not implemented. Nothing in this repository implements `ReceiverProjectStage`, grant read, finite-input preparation, or artifact grant publication.
+- Core host typed effects: the host maps its latched deadline reason to exit code 124 and cancellation/disposal to 130. This does not establish a new native ABI requirement. The adapter must preserve that authoritative deadline and report real completion without parsing diagnostic text.
+- Selected Core pin `8e031313ffc8d531c5a6b4d131f721f35da04c86`: unchanged.
+- OHOS action profile: remains empty.
 
 ## Existing Lua runtime surface
 
@@ -20,15 +37,15 @@ These facts describe the existing embedded API only. They do not prove that it i
 
 The native runtime has no request-stdin argument. `install_run_input` in `native/src/qfli_lua.c:471-521` resolves `input.txt` beneath the supplied project directory, requires an ordinary file when present, opens it for that Lua state, maps a missing file to an owned null-device stream, and leaves host stdin untouched. The repository contract states the same per-state input behavior in `.trellis/spec/backend/lua-toolchain.md:32-37`.
 
-A receiver-owned overlay is a viable way to satisfy explicit `stdinPresent` without modifying the caller's project, subject to the Core handoff exposing a safe staged project root and session lifetime:
+A receiver-owned overlay satisfies the reviewed source contract for Lua's `request-preferred-project-input-file-fallback` policy. Core supplies the stage/input interfaces; the Lua platform adapter must implement their actual storage and runtime connection:
 
-1. Core validates and materializes the authorized request payload into its receiver-owned session tree.
+1. Core validates the authorized request inventory and calls the adapter's stage ports to materialize it into the owned session tree.
 2. For `stdinPresent=true`, the owner adapter writes the supplied finite bytes to that session tree's root `input.txt` as a regular file, including a zero-byte file for explicit empty input, then invokes the existing FFI with that session project root.
 3. For `stdinPresent=false`, the adapter supplies no request bytes and leaves the staged project's own `input.txt` in place. If it is absent, existing FFI behavior gives immediate EOF.
-4. The original caller project and source payload are never edited. If the payload already contains `input.txt`, explicit request input must take precedence only in the private session copy; Core must define safe replacement/ownership semantics. Do not follow a link or overwrite a path outside the session tree.
+4. The original caller project and source payload are never edited. If the payload already contains `input.txt`, explicit request input takes precedence only in the private session copy. The stage port must replace it safely without following links or writing outside that tree.
 5. Keep the session tree alive until the native result future completes and runtime-owned files are closed. A cancellation request alone is not a cleanup signal.
 
-This design is conditional, not an agreed Core API or proven transport path. If Core cannot provide an owned project root and bounded request bytes to the owner adapter, the input contract is blocked; do not fall back to the caller's original project or inherited stdin.
+The reviewed Core API exposes the owned project root, bounded request bytes and session lifetime. The Lua ArkTS-to-Dart/native bridge and stage implementation remain undelivered. Do not fall back to the caller's original project or inherited stdin while those integrations are absent.
 
 ## Output, timeout, and cancellation gaps
 
@@ -38,7 +55,7 @@ The C result exposes output/error lengths, and Dart decodes those bytes with rep
 
 ### Timeout
 
-`native/src/qfli_lua.c:253-263` checks cancellation and elapsed time in a cooperative VM instruction hook. A timed-out VM raises a Lua error. The ordinary result path maps that failure to status 1 (`:667-677`); the public result does not distinguish timeout from an ordinary runtime error with a typed reason. The frozen OHOS contract requires a timeout outcome and exit code 124. Neither the adapter nor Core may infer timeout by matching diagnostic text. A typed timeout source is required, such as a reviewed native result reason or a Core-owned session deadline outcome tied to the request lifecycle.
+`native/src/qfli_lua.c:253-263` checks cancellation and elapsed time in a cooperative VM instruction hook. A timed-out VM raises a Lua error. The ordinary result path maps that failure to status 1 (`:667-677`); the public result does not distinguish timeout from an ordinary runtime error with a typed reason. The reviewed Core host now provides a typed, latched session deadline and maps it to exit code 124. Its `stop()` path also rechecks the deadline when completion arrives after a delayed timer. The adapter must make that host deadline authoritative and prevent an earlier untyped native timeout from winning as ordinary status 1. Neither the adapter nor Core may infer timeout by matching diagnostic text. This integration requirement does not by itself require a new native result ABI.
 
 ### Cancellation and stop confirmation
 
@@ -46,25 +63,65 @@ The C result exposes output/error lengths, and Dart decodes those bytes with rep
 
 The adapter must keep the session and input tree owned until `result` completes and cleanup has finished. It cannot report `confirmedStop=true` when only the token was set. If a request cannot be stopped and cleanup cannot be confirmed, report the contract's unconfirmed state. Core owns receiver generation/busy state, cancel-request correlation, readiness/mailbox behavior, callback delivery and the final confirmation policy. The Lua adapter owns only invoking Lua and reporting actual runtime completion; it must not add another receiver session table or duplicate the protocol.
 
-## Required Core handoff before wiring
+## Source-only mapping to `b8c1de9` / `080ba8b`
 
-Obtain and review all of the following from the Core owner before changing Lua OHOS registration or declaring an OHOS action:
+This section maps the reviewed source APIs to Lua adapter obligations. The interfaces are present in Core source; their Lua platform implementations and hosted acceptance remain outstanding. Core-relative paths below refer to the exact implementation and guide objects listed above.
 
-1. A fixed immutable Core implementation commit with its required hosted checks green, plus an owner receipt naming the actual exported Dart and ArkTS/receiver integration APIs. The contract commit is not the implementation pin.
-2. The shared receiver source path, registration mechanism for a Flutter-based language app, and the exact callback/dispatch seam for a validated Lua request. It must cover cold start, warm `onNewWant`, readiness, one-entry mailbox, busy response, and one terminal callback without Lua reimplementing these mechanisms.
-3. The owner-facing request shape after Core authentication and negotiation: selected Lua action/profile, validated entry, bounded payload/session root, `stdinPresent` and its bytes, request deadline, generation/session identity, and the lifetime/cleanup ownership of staged files and URI grants.
-4. The session control/result API: how Lua receives cancellation, how the caller awaits actual runtime completion, how timeout is distinguished from user cancellation without parsing text, and what evidence permits `confirmedStop=true`.
-5. The exact terminal mapping and output contract: bounded UTF-8 text, newline preservation, stdout/stderr semantics, truncation indicator, structured result fields, and artifact-grant path if an OHOS compile action is advertised.
-6. The canonical capability codec/catalog integration and the Lua OHOS profile actually delivered by Core. Until that profile is validated and the owner adapter is accepted, the Lua OHOS action set remains unavailable. Do not treat the old `8e031313...` interop client or a local source declaration as the amended receiver API.
+### Shared preparation control (required on every preparation port)
 
-Core owns receiver authentication, system caller identity, session binding, URI grants and extraction validation, readiness/mailbox, generation/busy/cancel state, deadline delivery, and terminal callback integrity. Lua owns only the Lua runtime action adapter, the safe session-local `input.txt` overlay if the Core staging API supports it, and truthful runtime results.
+`ReceiverPreparationControl` is exported from the public `interop/ohos/receiver/v1/index.ets`. The host creates exactly one control per admitted session and shares it with identity lookup during preparation, `createStage`, `readArchive`, `materialize` and `prepareInput`. Shape, as implemented in `types.ets` and constructed in `session_registry.ets`:
 
-## Integration questions for root/Core
+- `deadlineMs` — the original absolute monotonic deadline `receivedAt + timeoutMs`. Readiness waiting and all preparation consume the same budget.
+- `stopReason()` — returns the first latched reason or `null`, and rechecks the deadline even when the timer callback is late.
+- `onStop(listener)` — first refreshes the deadline, then delivers the first latched reason once; a listener added after stop is called immediately; listener exceptions are isolated; the returned unsubscribe is idempotent.
 
-- Which exact Core commit and exported APIs will language owners consume, and what is the hosted-green handoff receipt?
-- Does the receiver expose the validated session project root and explicit stdin bytes to a Dart owner adapter, with a lifetime that extends until actual runtime completion?
-- May the Lua adapter create or replace `input.txt` only inside that private staged project when `stdinPresent=true`, including explicit empty input? What collision policy applies when the payload already contains `input.txt`?
-- Which typed result/control path distinguishes request timeout (124) from user cancellation (130), and what Core/runtime observation authorizes confirmed stop?
-- Is Lua's initial OHOS profile expected to include both the frozen run and compile operations, or must it remain run-only until output-artifact grant integration is delivered?
+Requirements for the Lua adapter implementation:
 
-No source, schema, capability, or pin changes are made by this note. No local build, test, analyzer, helper, Git mutation, Actions query, or artifact operation was performed. These findings are ready for root review and commit; they are not implementation or acceptance evidence.
+1. `createStage(binding, control)` — control is mandatory. On cancellation or failure before returning a stage, quiesce I/O and clean partial allocations before rejecting, or return the owned stage so the host can release it. Never abandon partial stage state.
+2. `readArchive(uri, flags, control)` — control mandatory; the Promise settles only after copy I/O quiesces, including on stop.
+3. `materialize(files, control)` — control mandatory; settles only after writes quiesce.
+4. `prepareInput(input, control)` — control mandatory; settles only after I/O quiesces; never uses inherited or global stdin.
+5. Never race a stop notification against live I/O. The host latches the reason and notifies first, then awaits preparation settlement before cleanup.
+
+### Identity lookup with optional control
+
+`ReceiverPorts.readOwnIdentity` is a required port. Its `control?: ReceiverPreparationControl` argument is optional because handshake, rejection and final-reply identity reads are not session preparation. Every identity lookup stays bounded even without a control. With a control supplied, the adapter honors stop and settles only after its lookup I/O quiesces.
+
+### Owned finite input
+
+`ReceiverFiniteInput` carries `stdinPresent`, `bytes`, optional `policy`, `fallback`, `overlay` and `eof`. The host always sets `eof: true` and never synthesizes an omitted stdin policy. The overlay, when requested, stays inside `projectRoot`. For Lua's declared request-preferred policy, the existing FFI input behavior described above maps to these requirements:
+
+1. `prepareInput` writes the bounded request bytes into the session-owned stage, including a zero-byte file for explicit empty input.
+2. `stdinPresent=false` supplies no request bytes and leaves the staged project's own `input.txt` in place; if absent, the existing FFI gives immediate EOF.
+3. No inherited or global stdin, and no edit to the caller project outside the owned stage.
+
+### Artifact publication after the synchronous handle
+
+`startRuntime` returns `ReceiverRuntimeHandle` synchronously, before any native asynchronous start. Artifact publication is accepted only after that call returns the handle. `ReceiverExecutionContext.publishArtifacts` rejects when called inside `startRuntime`, and it also rejects when the session is not owned, not live, not bound, or not dispatched. Adapters publish from a later continuation, await the grant, then settle completion. Successful compile requires an accepted program artifact such as `lua-bytecode`.
+
+### Actual settled stop and release
+
+- `ReceiverRuntimeHandle.stopAndRelease(reason)` returns `ReceiverStopOutcome { runtimeStopped, resourcesReleased }`. Both flags must be true.
+- `ReceiverProjectStage.release()` takes no control, is idempotent, and settles only after actual cleanup of the input grant, finite input and complete owned stage.
+- Confirmed stop requires runtime stopped, resources released and successful stage release together. In `receiver_host.ets`, stage release is attempted only when both runtime flags are true; otherwise the stage and its lease are retained.
+- Runtime completion triggers the host's stop/cleanup path; it alone is not cleanup confirmation. `previewReady`, focus and pause are nonterminal and do not complete a session.
+- A stop request or timeout alone never frees the busy slot. Uncooperative preparation retains it.
+- For Lua, `LuaExecution.cancel()` setting the native token is not stop confirmation. The adapter returns true runtime/resource flags only after `LuaExecution.result` and its owned runtime cleanup complete. Core separately awaits stage release before declaring `confirmedStop` and releasing the busy slot.
+
+### Typed reason mapping, and what it does not establish
+
+The host latches the first `ReceiverStopReason` from deadline, cancellation/disposal, runtime completion or error. `ReceiverRuntimeOutcome.reason` contains only `completed`, `program_exit`, `close` and `receiver_error`; it has no timeout/cancel member. Timeout-versus-cancellation therefore comes from the host's latched reason, not from that runtime enum or diagnostic text. The host maps timeout to 124 and cancellation/disposal to 130, then reports confirmed or unconfirmed stop according to actual cleanup. A reviewed Lua bridge must preserve this ordering while retaining the current FFI's cooperative cancellation limitations.
+
+## Required handoff and Lua integration
+
+The source APIs above answer the preparation, input and lifecycle seam questions. The following delivery work remains:
+
+1. Core supplies the approved immutable implementation SHA and hosted-green owner receipt naming its actual exported Dart/ArkTS APIs. The reviewed source candidates are not yet an accepted consumer pin.
+2. After acceptance, Lua integrates `createInteropReceiverHost` and its `onColdStart`, `onWarmWant`, `requestCancel`, `onReady` and `dispose` methods with the real OHOS ability lifecycle. Core supplies the receiver state machine; Lua must not duplicate its mailbox, session table or callback protocol.
+3. Lua implements the platform-to-Dart/native runtime bridge and the actual OS identity, stage/input and grant ports. Core does not provide a Flutter bridge implementation. The ports must satisfy bounded I/O, safe session-local input replacement, publication and cleanup contracts above.
+4. Hosted integration proves real Lua completion, deadline/cancel ordering, unconfirmed-stop ownership, newline-preserving bounded text and explicit truncation. Token-setting completion alone is insufficient.
+5. Canonical capability integration advertises only accepted actions. Keep the OHOS profile empty until validated. Compile additionally requires the real artifact-grant path and its hosted proof.
+
+Core owns authentication/identity validation, session binding, payload/grant policy, readiness/mailbox, generation/busy/cancel state, deadline delivery and terminal callback integrity. The Lua platform adapter supplies real OS identities, read grants, storage and runtime operations through those ports. It owns safe session-local `input.txt` preparation and truthful runtime results.
+
+This note records reviewed source contracts and remaining integration obligations. It changes no runtime, schema, capability or pin and supplies no hosted execution evidence.
