@@ -1,0 +1,7 @@
+{"file":".trellis/tasks/12-03-cross-app-toolchains/prd.md","reason":"Approved Lua cross-app outcomes and acceptance"}
+{"file":".trellis/tasks/12-03-cross-app-toolchains/design.md","reason":"Frozen contract source and disjoint ownership"}
+{"file":".trellis/tasks/12-03-cross-app-toolchains/implement.md","reason":"Implementation order and hosted-only gates"}
+{"file":".trellis/spec/backend/lua-toolchain.md","reason":"Preserve native runtime and FFI semantics"}
+{"file":".trellis/spec/backend/application-ci.md","reason":"Preserve existing complete application delivery gates"}
+{"file":".trellis/spec/backend/native-ci.md","reason":"Preserve native target and source identity verification"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"Exact-head cloud validation and immutable core pins"}

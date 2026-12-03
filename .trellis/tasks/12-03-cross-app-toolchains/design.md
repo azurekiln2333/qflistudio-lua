@@ -1,0 +1,91 @@
+# Lua-owned implementation boundary
+
+## Normative inputs
+
+Read Next Git object `a22773e89f6a04bfcb3006342c10da84fd1217cb` directly.
+The normative files are `design.md`, `implement.md`,
+`research/capability-matrix.md` and the five `release-gate/` files beneath
+`.trellis/tasks/12-02-cross-app-toolchains/`. Their schema is not copied or
+changed independently here. Release record provenance originates at
+`21805d9fdb77d5c4eabfe4e928a6cbb41c768399` in qflistudio-release.
+
+## Behavior gap and owners
+
+The current native graph builds an embedded FFI library. It supplies neither
+a standalone Android executable nor a cross-app OHOS receiver. Renaming that
+library cannot satisfy the executable gate. Next/Core own discovery, supervision,
+shared codecs, capability generation, receiver lifecycle and hosted integration.
+Lua owns its native action/command adapter, extension module, action integration
+and producer packaging. Existing vendored Lua 5.4.8 and the app's FFI stay intact.
+
+| Boundary | Owner and intended files | Reason |
+| --- | --- | --- |
+| Native driver | p2, new `native/toolchain/` | Real PIE entry point, request decoder, bounded events and Lua actions |
+| Android package | p3, isolated `android/toolchain/` and capability input | Separate universal extension without evaluating the parent Flutter build |
+| OHOS adapter | p4, agreed owner adapter after Core handoff | Connect real Lua execution to the shared authenticated receiver |
+| CI and package inspection | p5, additive tools/tests and workflow job changes | Verify executables separately from existing app shared libraries |
+| Task/specs, pins, publication | root | Consistent immutable inputs, PR/main evidence and preservation |
+
+New build targets must not change the existing shared-library target or its
+platform behavior. Native outputs and Android/CI paths are agreed before edits.
+No sibling repository is edited by this task.
+
+The isolated Gradle project exports through `exportToolchainRelease` to
+`android/toolchain/build/outputs/qfli-toolchain/`. Its native input is
+`build/toolchain-inputs/jniLibs/<abi>/`: one genuine `libqfli_toolchain.so`
+plus the exact final same-attempt product APK's `libqfli_lua.so`. Import the
+shared runtime when linking the new driver; do not rebuild or strip it again.
+Final extension/runtime bytes must match the corresponding product APK.
+This chunk has no command wrappers: `commands={}` and `nestedPath=false`.
+
+## Data and trust boundaries
+
+Android uses a Next-owned request and closed lease, then `accepted` followed by
+correlated JSONL. Invalid pre-correlation input produces no stdout, one fixed
+UTF-8 stderr diagnostic of at most 4096 bytes including LF, exit 2 and no action
+effects. `sessionId` is 32 lowercase hex characters from 16 CSPRNG bytes.
+`stdinPresent` is a required native boolean. True preserves explicit empty input;
+false supplies zero request bytes and applies the declared Lua input-file policy.
+Only proven source/compatible bytecode run and nonexecuting compile are selected.
+
+OHOS authenticates system caller identity and trusted session/callback binding
+before any state or callback side effects. Core owns the single pending envelope,
+deadline/readiness, busy and cancel state. Lua reports actual runtime completion,
+not merely token-setting completion. Output grants expire after 900000 ms without
+renew/release purposes. Their independent retention does not delay runtime stop.
+Legacy Java fields and Lua's offline permissions remain unchanged.
+
+## Packaging and evidence
+
+The producer is `apps.yml`. The final artifact is
+`qfli-toolchain-script-android` with one matching APK at
+`packages/qfli-toolchain-script-*-android-arm64-x64.apk`. The manifest entry has
+exactly `workflow`, `artifact`, `files`, `applicationId`. The package contains
+exactly ARM64 and x86_64, with actual executable and dependency inspection and
+16 KiB alignment. Existing application-library checks and 23 app roots remain.
+
+Candidate, gate and promotion use the closed frozen records and direct job
+outputs in one run/attempt. Promotion preserves the three original candidate
+members. Test signing is not official signing. Final publication remains gated
+on the real Next reusable harness and both hosted execution profiles.
+
+PR jobs provide non-promotable validation. The frozen provenance permits only
+main push/workflow_dispatch producer identity; PR validation must not impersonate
+that identity. Add no candidate/final promotion or final release selector until
+the actual reviewed harness and attestation inputs exist.
+
+## External dependencies
+
+The selected app Core pin remains `8e031313ffc8d531c5a6b4d131f721f35da04c86`
+until the owner delivers the approved green replacement. Request and review the
+actual Core codec/catalog/receiver APIs and immutable Next harness/generator/
+verifier pins before wiring. Do not invent APIs, floating refs or pass receipts.
+Independent native and packaging work can proceed while these are delivered.
+
+Core's owner confirmed on December 3 that no S3 implementation source, exported
+API or green implementation receipt exists yet. Keep OHOS actions empty until
+that accepted handoff. A Core research receipt is not an implementation pin.
+
+Review dispositions: research describes in-app Lua analyze, but the selected v1
+action boundary is run and proven compile. Add no analyze from that research.
+Hosted regressions must explicitly cover the entire pre-accept rejection tuple.

@@ -1,0 +1,51 @@
+# Implementation and evidence plan
+
+## Current state
+
+Implementation authorized December 3. Amendment 1 source review and ACK are
+complete. Baseline is main `b708c83949ab552039a06a1335d512c4b2249162`.
+No cross-app implementation or acceptance is claimed yet.
+
+## Ordered work
+
+1. Root records the exact contract and assigns disjoint file ownership. Review
+   the native, Android, OHOS and CI plans before starting their edits.
+2. p2 adds a real executable and bounded protocol/runtime adapter. Preserve the
+   app FFI and unmodified vendor inputs. Add hosted action and rejection tests.
+3. p3 adds the pure Android extension module, agreed native integration and
+   capability/metadata inputs. Produce one universal ARM64+x86_64 package.
+4. p5 adds separate executable/package inspection and hosted regressions. Keep
+   current app/native inspection and download verification unchanged.
+5. On green owner delivery, root synchronizes every active Core pin and p4 wires
+   the exact shared OHOS receiver/API to the Lua runtime. Record source provenance.
+6. Wire the actual pinned Next reusable harness, same-attempt candidate/gate/
+   promotion outputs and final four-field release entry. No synthetic pins.
+7. Review each completed change, commit separately and push the feature branch.
+   Keep a draft PR while work remains. Run all checks only in Actions.
+8. Fix exact-head failures, review the final candidate, merge only after every
+   PR workflow succeeds, and verify all final main workflows and both verifiers.
+9. Record durable source/run/job/attempt/hash/signing evidence. Preserve unrelated
+   tasks and local private state. Remove merged feature refs and recycle approved
+   temporary worktrees. Do not describe preserved `icon/` as a clean checkout.
+
+## Required hosted coverage
+
+- Strict request types, duplicate/unknown keys, malformed Unicode, missing fields,
+  closed lease/session validation and no effects before full validation.
+- No stdout and fixed bounded stderr/exit 2 before correlation; accepted lease
+  and correlated semantic errors afterward; exact sequence and terminal rules.
+- Finite absent/empty/nonempty stdin, project input fallback and EOF; argv and
+  raw output/newline preservation; bounded output and truncation signaling.
+- Source and compatible bytecode run; incompatible bytecode rejection; compile
+  without execution and usable typed output; unsupported-language rejection.
+- Actual ELF PIE/entry/interpreter/dependencies/ABI/mode and every PT_LOAD
+  alignment, package inventory and signer identity, universal APK cardinality.
+- Real Next-UID installed execution in both mandated emulator profiles, including
+  tree cancellation, cleanup, nested command dispatch and leased resources.
+- OHOS authenticated cold/warm ingress, readiness and busy behavior, typed timeout,
+  actual cancellation acknowledgement, per-session extraction and grant expiry.
+- Frozen source/run/attempt links, direct outputs, tamper/rerun rejection and
+  byte-identical candidate/final members. Existing app and native tests still pass.
+
+No local commands execute these checks. Cloud evidence remains pending until the
+exact published candidate runs finish. Root owns the only final acceptance claim.
