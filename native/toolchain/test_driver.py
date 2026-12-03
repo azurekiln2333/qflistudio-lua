@@ -293,7 +293,10 @@ class DriverTests(unittest.TestCase):
     def test_snapshot_complete_inventory_bytes_sdk_and_integrity(self) -> None:
         self.request["timeoutMs"] = 120000
         (self.project / "module.lua").write_text("return 'staged'", encoding="utf-8")
-        self.entry.write_text("io.write(require('module'))", encoding="utf-8")
+        self.entry.write_text(
+            "local module=require('module'); assert(module=='staged'); io.write(module)",
+            encoding="utf-8",
+        )
         # SDK inventory is a separate leased resource, not project-budget input.
         with (self.assets / "sdk.data").open("wb") as stream:
             stream.truncate(33554433)
@@ -498,12 +501,24 @@ class DriverTests(unittest.TestCase):
             time.sleep(0.01)
         self.assertTrue(path.exists(), f"Hosted fixture did not rendezvous: {path.name}")
 
-    def test_live_worker_with_closed_streams_still_times_out(self) -> None:
-        self.entry.write_text("assert(io.stdout:close()); assert(io.stderr:close()); while true do end", encoding="utf-8")
+    def test_standard_stream_close_refusals_do_not_end_live_worker(self) -> None:
+        # Lua's standard streams use io_noclose. Verify those refusals instead
+        # of asserting that close succeeded before the timeout loop starts.
+        # Actual worker-pipe EOF coverage lives in the hosted C syscall fixture.
+        self.entry.write_text(
+            "local closed,message=io.stdout:close(); "
+            "assert(not closed and message=='cannot close standard file'); "
+            "closed,message=io.stderr:close(); "
+            "assert(not closed and message=='cannot close standard file'); "
+            "io.stdout:write('stdout-open'); io.stderr:write('stderr-open'); while true do end",
+            encoding="utf-8",
+        )
         self.request["timeoutMs"] = 1000
         started = time.monotonic()
         frames = self.events(self.invoke())
         self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(self.text(frames), "stdout-open")
+        self.assertEqual(self.text(frames, "stderr"), "stderr-open")
         self.assertEqual(frames[-1]["code"], "timeout")
         self.assertEqual(frames[-1]["exitCode"], 124)
 

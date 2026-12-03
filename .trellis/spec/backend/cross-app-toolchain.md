@@ -130,6 +130,12 @@ Windows ZIP writers normalize backslashes before writing the archive.
 When adding a tracked spec, update `.trellis/portable-files.json` in the same
 change. The source gate requires the complete tracked spec inventory.
 
+Lua 5.4's first `require` returns the module and loader data. Module-output
+fixtures must consume the intended return value explicitly. Standard Lua
+streams use `io_noclose`; `assert(io.stdout:close())` raises before a timeout
+loop. Exercise a live worker with closed pipes through the hosted C syscall
+fixture, without changing production Lua semantics or adding wire test keys.
+
 ## Wrong vs Correct
 
 - Wrong: use the embedded FFI's project-root temporary files in a sealed input.

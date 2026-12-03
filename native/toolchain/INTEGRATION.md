@@ -192,8 +192,12 @@ Root owns workflows, Git and immutable run/attempt evidence.
    its unmodified native graph. Configure this directory with
    `QFLI_TOOLCHAIN_HOST_TEST=ON` and `QFLI_LUA_RUNTIME=<that exact runtime>`.
    Build and run `qfli_toolchain_protocol` CTest for parser/SHA-256 vectors,
-   deterministic retained-entry/fallback descriptor/digest races and a syscall
-   shim that withholds worker reap confirmation (rejecting any blocking wait).
+   deterministic retained-entry/fallback descriptor/digest races and syscall
+   shims that close the worker's stdout, stderr and result writers, observe all
+   three EOFs while its Lua loop is live before the deadline, and require a typed
+   timeout. A separate case withholds worker reap confirmation and rejects any
+   blocking wait. Both fixtures retain their direct child and perform bounded
+   kill/reap cleanup before checking results, including an early-return failure.
    These hosted-only unit fixtures compile the production source with renamed
    main/syscall binding; production has no test hook, flag or extra wire key.
 2. Set the hosted process's `LD_LIBRARY_PATH` to only that runtime directory.
@@ -206,12 +210,14 @@ Root owns workflows, Git and immutable run/attempt evidence.
    positive lease bounds/compiled ABI, semantic NUL, UTF-8 entry byte and
    64-component limits, full snapshot byte/file ceilings, separate SDK budget,
    post-run mutation, and non-root search-only ancestors. Lifecycle fixtures
-   cover live workers with closed streams, descendant-held streams, forced-close
-   UTF-8/quota handling and exited leaders with surviving descendants. Each
-   fixture owns a fresh session/PGID and always cleans that group independently
-   of leader liveness, with bounded reap; this is test isolation, not proof of
-   Next supervision. Compile side effects and readiness markers use writable
-   output storage, never the sealed snapshot. Tests do not prove Android behavior.
+   cover Lua standard-stream close refusals followed by a live-loop timeout,
+   descendant-held streams, forced-close UTF-8/quota handling and exited leaders
+   with surviving descendants. Actual all-pipe EOF coverage is in the C fixture
+   above. Each Python fixture owns a fresh session/PGID and always cleans that
+   group independently of leader liveness, with bounded reap; this is test
+   isolation, not proof of Next supervision. Compile side effects and readiness
+   markers use writable output storage, never the sealed snapshot. Tests do not
+   prove Android behavior.
 3. Build same-attempt ARM64/x64 product APKs. Extract each final runtime and
    verify all 24 exports before linking this directory with NDK 27 for that
    ABI/API24. Do not substitute a standalone/runtime rebuild. Stage the exact
