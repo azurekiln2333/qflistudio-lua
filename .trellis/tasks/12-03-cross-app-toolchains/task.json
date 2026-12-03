@@ -16,7 +16,7 @@
   "base_branch": "main",
   "worktree_path": null,
   "commit": null,
-  "pr_url": null,
+  "pr_url": "https://github.com/azurekiln2333/qflistudio-lua/pull/2",
   "subtasks": [],
   "children": [],
   "parent": null,
@@ -24,7 +24,8 @@
   "notes": "The user authorized continuation and parallel Pi implementation on December 3. Keep the archived rollout and its preserved runtime pointers unchanged. Root owns Git and CI. Core and Next implementation pins await owner delivery; no integration or availability claim substitutes a contract SHA for implementation evidence.",
   "meta": {
     "contract_repository": "azurekiln2333/qflistudio-next",
-    "contract_sha": "a22773e89f6a04bfcb3006342c10da84fd1217cb",
+    "contract_sha": "9e74ae678acf87573700161c38bc83e4aa09334f",
+    "previous_contract_sha": "a22773e89f6a04bfcb3006342c10da84fd1217cb",
     "baseline_sha": "b708c83949ab552039a06a1335d512c4b2249162",
     "selected_core_sha": "8e031313ffc8d531c5a6b4d131f721f35da04c86",
     "preserved_untracked_path": "icon/"

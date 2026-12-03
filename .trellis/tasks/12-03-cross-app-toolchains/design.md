@@ -2,7 +2,11 @@
 
 ## Normative inputs
 
-Read Next Git object `a22773e89f6a04bfcb3006342c10da84fd1217cb` directly.
+Read Next Git object `9e74ae678acf87573700161c38bc83e4aa09334f` directly.
+Its design blob is `e791debc8f9518009ba3b412461cce8ca1244cae`.
+Amendment 2 supersedes amendment 1's Android parser and snapshot boundaries.
+The predecessor is `a22773e89f6a04bfcb3006342c10da84fd1217cb`; its OHOS,
+capability and release-record contracts remain in force.
 The normative files are `design.md`, `implement.md`,
 `research/capability-matrix.md` and the five `release-gate/` files beneath
 `.trellis/tasks/12-02-cross-app-toolchains/`. Their schema is not copied or
@@ -48,6 +52,18 @@ effects. `sessionId` is 32 lowercase hex characters from 16 CSPRNG bytes.
 false supplies zero request bytes and applies the declared Lua input-file policy.
 Only proven source/compatible bytecode run and nonexecuting compile are selected.
 
+The closed lease version is a positive canonical decimal string bounded to
+9223372036854775807. Valid fractional/exponent JSON syntax survives parsing;
+integer-only semantic fields reject it after `accepted`, without coercion.
+Duplicate decoded keys and unknown envelope/lease keys reject before correlation.
+Entry paths are at most 240 UTF-8 bytes with the frozen forbidden characters
+and segments. Next supplies a complete private input snapshot bounded to 32 MiB,
+4096 regular files and 64 components per relative path. Separately inventoried
+SDK/assets do not count toward that input budget. Keep outputs, HOME and TMPDIR
+in separate writable session locations. Traversal must support search-only
+ancestors while retaining no-follow and final file checks. These leases prevent
+cooperating component races, not hostile same-UID writes.
+
 OHOS authenticates system caller identity and trusted session/callback binding
 before any state or callback side effects. Core owns the single pending envelope,
 deadline/readiness, busy and cancel state. Lua reports actual runtime completion,
@@ -89,3 +105,5 @@ that accepted handoff. A Core research receipt is not an implementation pin.
 Review dispositions: research describes in-app Lua analyze, but the selected v1
 action boundary is run and proven compile. Add no analyze from that research.
 Hosted regressions must explicitly cover the entire pre-accept rejection tuple.
+Amendment 2 adds A37-A41 for rejection, semantic numeric tokens, lease/path
+validation, complete snapshot ownership and non-root search-only traversal.

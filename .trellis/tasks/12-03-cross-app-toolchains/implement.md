@@ -3,7 +3,9 @@
 ## Current state
 
 Implementation authorized December 3. Amendment 1 source review and ACK are
-complete. Baseline is main `b708c83949ab552039a06a1335d512c4b2249162`.
+complete; amendment 2 `9e74ae678acf87573700161c38bc83e4aa09334f` now owns
+Android parser and project-snapshot boundaries. Baseline is main
+`b708c83949ab552039a06a1335d512c4b2249162`.
 No cross-app implementation or acceptance is claimed yet.
 
 ## Ordered work
