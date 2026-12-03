@@ -90,18 +90,25 @@ static int decimal_version(const QjNode *n) {
   return 1;
 }
 
+/* Amendment 5: decoded fullmatch [A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+,
+   3..223 UTF-8 bytes, at least two nonempty letter-leading segments. JSON
+   escapes are already decoded into n->text. The accepted alphabet is ASCII,
+   so the decoded byte count is also the character count. No trimming, folding,
+   normalization or truncation. */
 static int package_name(const QjNode *n) {
-  if (!qj_cstring(n) || !n->length || n->length > 255) return 0;
+  if (!qj_cstring(n) || n->length < 3 || n->length > 223) return 0;
   int at_start = 1, dots = 0;
   for (size_t i = 0; i < n->length; ++i) {
     unsigned char c = (unsigned char)n->text[i];
+    int letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     if (c == '.') {
       if (at_start) return 0;
       at_start = 1; ++dots;
-    } else {
-      int letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-      if (!letter && c != '_' && (at_start || c < '0' || c > '9')) return 0;
+    } else if (at_start) {
+      if (!letter) return 0;
       at_start = 0;
+    } else if (!letter && c != '_' && (c < '0' || c > '9')) {
+      return 0;
     }
   }
   return !at_start && dots > 0;

@@ -2,9 +2,11 @@
 
 ## Normative inputs
 
-Read Next Git object `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` directly.
-Its design blob is `9ea3fe76c25afe3e007d338c06b15d4dd84892fc`.
-Amendment 4 defines decoded opaque engine/archive/artifact IDs. Its predecessor,
+Read Next Git object `67b384e0be946af43796852ceb920f15ee0b5c42` directly.
+Its design blob is `40c81bc0e2da3c9339ecaab8c0069627d92c637a`.
+Amendment 5 defines decoded Android lease package names and A46 stages.
+Amendment 4 at `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` retains
+decoded opaque engine/archive/artifact IDs. Its predecessor,
 amendment 3 at `2ceb001003b4185b01544242116bb7fb0d07e1e4`, specifies
 capability canonical bytes and queryModes, compiled-driver
 ABI admission and semantic escaped NUL. Its predecessor amendment 2,
@@ -97,6 +99,16 @@ grammars. The fixed Lua producer still advertises `lua-5.4.8`; lexical validity
 does not authorize an additional engine or action. Hosted A45 covers each
 implemented parser boundary, including decoded escapes and unchanged paths.
 
+The request and echoed Android lease `packageName` must fully match decoded
+`[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+`, with 3..223 UTF-8
+bytes. Require two or more letter-leading segments. Preserve case and decoded
+escape identity. Invalid syntax rejects before `accepted`, with no stdout,
+the fixed bounded stderr diagnostic, exit 2 and no action effects. The driver
+echoes a valid request lease exactly; it has no independent installed identity.
+Next owns catalog/host exclusion and installed/snapshot checks before launch;
+host/Core own first-event correlation. Later semantic errors stay correlated.
+This does not change OHOS Want fields or release-record application-ID limits.
+
 ## Packaging and evidence
 
 The producer is `apps.yml`. The final artifact is
@@ -143,6 +155,7 @@ Amendment 2 adds A37-A41 for rejection, semantic numeric tokens, lease/path
 validation, complete snapshot ownership and non-root search-only traversal.
 Amendment 3 adds A42-A44 for canonical strings, queryModes, compiled ABI and
 semantic NUL. Amendment 4 adds A45 for the three opaque ID fields and their exact
-references. It adds no schema fields or versions. The signature-member classifier
+references. Amendment 5 adds A46 for decoded package syntax and separated
+identity/correlation stages. Neither adds schema fields or versions. The signature-member classifier
 was separately accepted at `3ae0f5b7648df0f3585cbdbb6fb2243b135383d2`;
 HTTP, preserved acquisition and canonical ZIP inventory proposals remain separate.

@@ -1,15 +1,51 @@
 # Lua Android action driver
 
-This directory implements the Lua-owned native boundary of Next amendment 4,
-`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, design sections 2, 3, 6 and 7.
-Amendments 1–3 remain in force. Amendment 3,
+This directory is governed by the Lua-owned native boundary of Next amendment 5,
+`67b384e0be946af43796852ceb920f15ee0b5c42`, design sections 2, 3, 6, 7 and the
+package-name rule in section 6.3. Amendments 1–4 remain in force. Amendment 5
+defines only the decoded request and echoed lease `packageName` grammar and its
+validation stages. Its predecessor amendment 4,
+`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, updates token validation, not the
+build interface. Amendment 3,
 `2ceb001003b4185b01544242116bb7fb0d07e1e4`, retains the canonical capability
 and sealed snapshot; amendment 2, `9e74ae678acf87573700161c38bc83e4aa09334f`,
-is the parser/snapshot predecessor. Amendment 4 updates token validation,
-not the build interface. The fixed Lua engine `lua-5.4.8` and emitted artifact
-ID `lua-bytecode` already satisfy the opaque visible-ASCII token grammar.
+is the parser/snapshot predecessor. The fixed Lua engine `lua-5.4.8` and emitted
+artifact ID `lua-bytecode` already satisfy amendment 4's opaque visible-ASCII
+token grammar.
 
-Hosted component receipts exist for Lua source
+Amendment 5 package rule: fullmatch
+`[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+` over the complete decoded
+value, 3..223 decoded UTF-8 bytes inclusive, after JSON unescaping and before
+any comparison. At least two nonempty segments; each starts with an ASCII letter
+and continues with ASCII letters, digits or underscore. No trimming, case
+folding, normalization or truncation. The ASCII alphabet makes decoded character
+and UTF-8 byte counts identical. No lowercase-only rule, keyword blacklist,
+DNS-label limit or per-segment cap applies. The platform special case `android`
+stays outside this grammar. Slash, backslash, colon, quote, hyphen, plus, dollar,
+controls, spaces, DEL and non-ASCII fail. 223 is this protocol's ceiling, distinct
+from the unchanged 200-character release `testApk.applicationId` record limit.
+
+Before the amendment 5 correction, the request package validator admitted a
+segment-leading underscore and up to 255 bytes. Amendment 5 makes `_a.b` and
+224..255-byte names preaccept rejections. Hosted A46 evidence for the correction
+remains pending.
+
+Stages stay separate. Request package syntax runs before `accepted`, so a missing,
+wrong-type, malformed or over-223-byte name yields no stdout or JSONL, one fixed
+raw-stderr diagnostic at most 4096 bytes including LF and exit 2, with no action
+side effect. A syntactically valid request name that differs from what Next
+selected passes this stage, because the portable envelope carries no independent
+expected installed identity; with other correlation fields valid the driver
+echoes that exact request lease in `accepted`. Catalog allowlist and host-app
+exclusion remain Next prelaunch rejections. Installed discovery, returned-package
+and snapshot disagreement remain Next identity rejections before launch or
+retarget. A first `accepted` lease differing from the host's registered expected
+lease remains a host/Core correlation failure (`protocol_error`) with cleanup and
+no success. Later action or owner semantic failures remain correlated structured
+errors after `accepted`. No error code is added.
+
+The December 3 component checkpoint below predates Lua's amendment 4 and 5
+adoption. It is historical evidence for Lua source
 `4bae0e427d3748bc4b6b3b3413d94f4b24bc09ab`, run `47133439307` attempt 1:
 Linux product-runtime protocol checks passed, and Android universal extension
 build, package and static inspection passed. These do not establish Next-UID
@@ -84,10 +120,11 @@ Integer-only semantic validation rejects noninteger lexical forms after accepted
 Valid escaped NUL survives parsing and is rejected semantically in entry/argv.
 Protocol/session/lease NUL remains an uncorrelatable preaccept failure. This
 request parser is separate from capability canonicalization and its NUL ban.
-The closed lease validates package syntax, canonical positive decimal string
-version 1..9223372036854775807, an ABI equal to the compiled driver ABI and
-lowercase SHA-256. Even the other supported ABI rejects preaccept. It is echoed in
-`accepted` without inventing another lease source or embedded manifest hash.
+The closed lease validates package syntax under the amendment 5 rule above,
+canonical positive decimal string version 1..9223372036854775807, an ABI equal
+to the compiled driver ABI and lowercase SHA-256. Even the other supported ABI
+rejects preaccept. It is echoed in `accepted` without inventing another lease
+source or embedded manifest hash.
 Next still compares that lease with the installed snapshot before launch.
 
 An untrusted envelope/protocol/session/lease emits **zero stdout**, exactly
@@ -241,4 +278,5 @@ Root owns workflows, Git and immutable run/attempt evidence.
 The standalone Linux configuration and regression sources are for hosted
 protocol coverage only. They are never runtime inputs for the Android package.
 Core/Next green pins, all builds/tests and both Android profile receipts remain
-pending. No local tools/helpers were executed to validate this change.
+pending. Amendment 5 A46 driver coverage is pending. No local tools/helpers were
+executed to validate this change.

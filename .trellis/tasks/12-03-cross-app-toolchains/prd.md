@@ -3,7 +3,7 @@
 ## Objective and authority
 
 Deliver the Lua-owned boundary of the frozen Next contract at
-`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` (amendment 4), under
+`67b384e0be946af43796852ceb920f15ee0b5c42` (amendment 5), under
 `.trellis/tasks/12-02-cross-app-toolchains/`. The December 3 user instruction
 authorizes continuing unfinished implementation with parallel Pi assignments.
 The product rollout at `b708c83949ab552039a06a1335d512c4b2249162` is complete.

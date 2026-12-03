@@ -31,6 +31,22 @@ EVENT_FIELDS = {
 
 
 class DriverTests(unittest.TestCase):
+    # Next design.md §2 frozen catalog applicationIds. The driver has no catalog
+    # knowledge, so A46 asserts only that these lexically valid names parse.
+    FROZEN_PACKAGES = (
+        "com.azurekiln.qfli.cpp.toolchain",
+        "com.azurekiln.qfli.dart.toolchain",
+        "com.azurekiln.qfli.go.toolchain",
+        "com.azurekiln.qfli.java.toolchain",
+        "com.azurekiln.qfli.json.toolchain",
+        "com.azurekiln.qfli.script.toolchain",
+        "com.azurekiln.qfli.note.toolchain",
+        "com.azurekiln.qfli.pyflow.toolchain",
+        "com.azurekiln.qfli.rust.toolchain",
+        "com.azurekiln.qfli.sql.toolchain",
+        "com.azurekiln.qfli.web.toolchain",
+    )
+
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="qfli-driver-")
         self.addCleanup(self.temporary.cleanup)
@@ -108,7 +124,7 @@ class DriverTests(unittest.TestCase):
         finally:
             self.cleanup_process(process)
 
-    def events(self, result):
+    def events(self, result, expected_lease=None):
         code, stdout, stderr = result
         self.assertEqual(stderr, b"")
         self.assertTrue(stdout.endswith(b"\n"))
@@ -144,7 +160,9 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(terminals, 1)
         self.assertLessEqual(retained, 131072)
         self.assertEqual(frames[0]["event"], "accepted")
-        self.assertEqual(frames[0]["lease"], self.request["lease"])
+        if expected_lease is None:
+            expected_lease = self.request["lease"]
+        self.assertEqual(frames[0]["lease"], expected_lease)
         self.assertEqual(sum(f["event"] == "accepted" for f in frames), 1)
         return frames
 
@@ -242,6 +260,199 @@ class DriverTests(unittest.TestCase):
         exact = base + b" " * (65536 - len(base))
         self.assertEqual(self.events(self.invoke(raw=exact))[-1]["exitCode"], 0)
         self.assert_rejection(self.invoke(raw=exact + b" "))
+
+    def test_package_name_a46_grammar_and_stages(self) -> None:
+        self.entry.write_text(
+            "local f=io.open('side-effect','w') ; if f then f:close() end ; io.write('ran')",
+            encoding="utf-8",
+        )
+        base = self.request_bytes()
+        marker = b'"packageName":"com.azurekiln.qfli.script.toolchain"'
+        self.assertIn(marker, base)
+
+        def raw_for(literal: bytes) -> bytes:
+            assert marker in base
+            return base.replace(marker, b'"packageName":' + literal, 1)
+
+        def assert_rejection_raw(raw: bytes) -> None:
+            (self.project / "side-effect").unlink(missing_ok=True)
+            result = self.invoke(raw=raw)
+            self.assert_rejection(result)
+            # Fixed preaccept tuple: no JSONL, one bounded raw diagnostic, no effect.
+            self.assertEqual(result[1], b"")
+            self.assertEqual(len(result[2]), len(REJECTION))
+            self.assertFalse((self.project / "side-effect").exists())
+            self.assertEqual(list(self.output.iterdir()), [])
+
+        def assert_accepted_raw(raw: bytes, expected: dict) -> None:
+            (self.project / "side-effect").unlink(missing_ok=True)
+            try:
+                frames = self.events(self.invoke(raw=raw), expected_lease=expected)
+                self.assertEqual(frames[0]["event"], "accepted")
+                self.assertEqual(frames[0]["lease"], expected)
+                self.assertEqual(self.text(frames), "ran")
+                self.assertEqual(frames[-1]["event"], "done")
+                self.assertEqual(frames[-1]["exitCode"], 0)
+            finally:
+                (self.project / "side-effect").unlink(missing_ok=True)
+
+        def assert_manifest_invalid_raw(raw: bytes, expected: dict) -> None:
+            (self.project / "side-effect").unlink(missing_ok=True)
+            frames = self.events(self.invoke(raw=raw), expected_lease=expected)
+            self.assertEqual([frame["event"] for frame in frames], ["accepted", "error"])
+            self.assertEqual(frames[0]["lease"], expected)
+            self.assertEqual(self.text(frames), "")
+            self.assertEqual(frames[-1]["code"], "manifest_invalid")
+            self.assertEqual(frames[-1]["exitCode"], 2)
+            self.assertFalse((self.project / "side-effect").exists())
+
+        def assert_semantic_after_accept(raw: bytes, expected: dict, code: str) -> None:
+            frames = self.events(self.invoke(raw=raw))
+            self.assertEqual(frames[0]["event"], "accepted")
+            self.assertEqual(frames[0]["lease"], expected)
+            self.assertEqual(self.text(frames), "")
+            self.assertEqual(frames[-1]["event"], "error")
+            self.assertEqual(frames[-1]["code"], code)
+            self.assertEqual(frames[-1]["exitCode"], 2)
+            self.assertFalse((self.project / "side-effect").exists())
+
+        def lease_for(package: str) -> dict:
+            expected = dict(self.request["lease"])
+            expected["packageName"] = package
+            return expected
+
+        def escaped(name: str) -> bytes:
+            # Every character as an uppercase four-digit \uXXXX escape, no literal ASCII.
+            return b'"' + b"".join(b"\\u%04X" % ord(c) for c in name) + b'"'
+
+        # --- Accepted: 3-byte minimum, case, underscore/digit continuations,
+        # keyword-shaped names and the eleven frozen catalog IDs. All are
+        # echoed exactly with no identity assumption.
+        for name in ("a.b", "A.B0_", "com.Example_tool.V2", "a.class", "a.android",
+                     *self.FROZEN_PACKAGES):
+            with self.subTest(positive=name):
+                self.assertLessEqual(len(name.encode()), 223)
+                self.assertGreaterEqual(len(name.encode()), 3)
+                expected = lease_for(name)
+                raw = raw_for(json.dumps(name).encode())
+                if name == self.request["lease"]["packageName"]:
+                    assert_accepted_raw(raw, expected)
+                else:
+                    assert_manifest_invalid_raw(raw, expected)
+
+        # --- Lexically valid 222 and 223 decoded byte ceilings. The current
+        # Lua driver then reports manifest_invalid for a non-owner package.
+        for count, size in ((220, 222), (221, 223)):
+            name = "a." + "a" * count
+            with self.subTest(bytes=size):
+                self.assertEqual(len(name.encode()), size)
+                assert_manifest_invalid_raw(raw_for(json.dumps(name).encode()), lease_for(name))
+
+        # --- Escape spelling is not the limit. Literal 3-byte and entirely
+        # escaped 223-byte names pass the lexical stage, then correlate as owner
+        # mismatches in this Lua driver.
+        assert_manifest_invalid_raw(raw_for(b'"a.b"'), lease_for("a.b"))
+        assert_manifest_invalid_raw(raw_for(b'"\\u0061\\u002eb"'), lease_for("a.b"))
+        wide = "a." + "A" * 221
+        self.assertEqual(len(wide.encode()), 223)
+        self.assertEqual(len(escaped(wide)), 6 * 223 + 2)
+        assert_manifest_invalid_raw(raw_for(escaped(wide)), lease_for(wide))
+
+        # --- Preaccept rejection: 224 and 256 decoded bytes, escaped 224 as well.
+        for count, size in ((222, 224), (254, 256)):
+            name = "a." + "a" * count
+            with self.subTest(over=size):
+                self.assertEqual(len(name.encode()), size)
+                assert_rejection_raw(raw_for(json.dumps(name).encode()))
+        over_escaped = "a." + "A" * 222
+        self.assertEqual(len(over_escaped.encode()), 224)
+        assert_rejection_raw(raw_for(escaped(over_escaped)))
+
+        # --- Preaccept rejection: length/segment shape.
+        for name in ("", "a", "ab", ".a", "a.", "a..b", ".", "..", "a.b.", ".a.b"):
+            with self.subTest(shape=name):
+                assert_rejection_raw(raw_for(json.dumps(name).encode()))
+
+        # --- Preaccept rejection: segment start is an ASCII letter only.
+        for name in ("1a.b", "_a.b", "a.1b", "a._b", "a.$b"):
+            with self.subTest(start=name):
+                assert_rejection_raw(raw_for(json.dumps(name).encode()))
+
+        # --- Preaccept rejection: punctuation outside the package grammar.
+        for name in ("a.b-c", "a.b+c", "a/b", "a\\b", "a:b", "a.\"b", "a.b'", "a.b$", "a/b.c"):
+            with self.subTest(punctuation=name):
+                assert_rejection_raw(raw_for(json.dumps(name).encode()))
+
+        # --- Preaccept rejection: whitespace, controls and DEL, including a
+        # 3-byte valid name plus a trailing LF (no trimming).
+        for name in ("a.b ", " a.b", "a .b", "a. b", "a\tb", "a\rb", "a\nb",
+                     "a.b\n", "a.b\r\n", "a\x00b", "a\x1fb", "a\x7fb", "a.b\x7f"):
+            with self.subTest(control=name):
+                assert_rejection_raw(raw_for(json.dumps(name).encode()))
+
+        # --- Preaccept rejection: escapes decoding to controls/slash/backslash
+        # cannot bypass the same grammar.
+        for literal in (b'"a\\u0000b"', b'"a\\u002eb\\u0020"', b'"a.b\\u000a"',
+                        b'"a.b\\u000d"', b'"a\\tb"', b'"a\\u002fb"', b'"a\\\\b"',
+                        b'"\\u002ea.b"', b'"a.b\\u007f"'):
+            with self.subTest(escape=literal):
+                assert_rejection_raw(raw_for(literal))
+
+        # --- Preaccept rejection: non-ASCII regardless of UTF-8 length.
+        for name in ("é.b", "a.中", "ａ.b", "a．b", "a.b\u2028", "a.b\u2029", "a.\U0001f600b"):
+            with self.subTest(non_ascii=name):
+                assert_rejection_raw(raw_for(json.dumps(name).encode()))
+                assert_rejection_raw(raw_for(json.dumps(name, ensure_ascii=False).encode()))
+        assert_rejection_raw(raw_for(b'"\\u00e9.b"'))
+
+        # --- Preaccept rejection: escaping is not a validity bypass for a
+        # leading dot, and no percent/URI decoding happens.
+        assert_rejection_raw(raw_for(b'"\\u002eab"'))
+        assert_rejection_raw(raw_for(b'"a%2eb"'))
+
+        # --- Preaccept rejection: wrong JSON types and missing key.
+        for literal in (b"null", b"1", b"true", b"false", b"[]", b'["a.b"]', b"{}", b'{"a":1}'):
+            with self.subTest(wrong_type=literal):
+                assert_rejection_raw(raw_for(literal))
+        assert_rejection_raw(base.replace(marker + b",", b"", 1))
+
+        # --- Preaccept rejection: duplicate lease packageName keys, literal and
+        # escape-equivalent spelling, both directions.
+        for duplicate in (b'"packageName":"a.b",',
+                          b'"\\u0070ackageName":"a.b",',
+                          b'"packageNam\\u0065":"a.b",'):
+            with self.subTest(duplicate=duplicate):
+                assert_rejection_raw(base.replace(
+                    marker + b",", marker + b"," + duplicate, 1))
+                assert_rejection_raw(base.replace(
+                    marker + b",", duplicate + marker + b",", 1))
+        self.assert_rejection(self.invoke(raw=base.replace(
+            b'"packageName":"com.azurekiln.qfli.script.toolchain"',
+            b'"packageName":"a.b","packageName":"a.b"', 1)))
+
+        # --- Correlation: a lexically valid different package is echoed exactly.
+        # The driver has no catalog, host-app or installed-identity knowledge.
+        for name in ("com.example.other", "a.B", "android" + ".x"):
+            with self.subTest(correlatable=name):
+                expected = lease_for(name)
+                assert_manifest_invalid_raw(raw_for(json.dumps(name).encode()), expected)
+        self.assertEqual(lease_for("a.B")["packageName"], "a.B")
+        self.assertNotEqual(lease_for("a.B")["packageName"], "a.b")
+        self.assertNotEqual(lease_for("a.b")["packageName"], "a.B")
+
+        # --- Later semantic invalidity stays correlated after accepted, with the
+        # accepted lease already carrying the exactly echoed package name.
+        name = self.request["lease"]["packageName"]
+        expected = lease_for(name)
+        assert_semantic_after_accept(
+            raw_for(json.dumps(name).encode()).replace(b'"entry":"main.lua"', b'"entry":"\\u0000"', 1),
+            expected, "bad_request")
+        assert_semantic_after_accept(
+            raw_for(json.dumps(name).encode()).replace(b'"action":"run"', b'"action":"cthulhu"', 1),
+            expected, "unsupported_action")
+        assert_semantic_after_accept(
+            raw_for(json.dumps(name).encode()).replace(b'"language":"lua"', b'"language":"cobol"', 1),
+            expected, "unsupported_language")
 
     def test_entry_utf8_bytes_components_and_absolute_ancestors(self) -> None:
         # Absolute traversal includes unrelated ancestors and has no 64-component

@@ -3,9 +3,11 @@
 ## Scope / Trigger
 
 Read before changing `native/toolchain/`, `android/toolchain/`, `toolchain/`,
-or `tools/ci_toolchain_*.py`. The normative Next input is amendment 4 at
-`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, under
-`.trellis/tasks/12-02-cross-app-toolchains/`. It specifies opaque decoded ASCII
+or `tools/ci_toolchain_*.py`. The normative Next input is amendment 5 at
+`67b384e0be946af43796852ceb920f15ee0b5c42`, under
+`.trellis/tasks/12-02-cross-app-toolchains/`. It specifies the decoded Android
+lease package grammar and A46 stages. Amendment 4 at
+`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` retains opaque decoded ASCII
 engine/archive/artifact IDs. Amendment 3 at
 `2ceb001003b4185b01544242116bb7fb0d07e1e4` retains canonical capability
 strings/queryModes and compiled-ABI/semantic-NUL admission. Amendment 2's Android
@@ -74,6 +76,18 @@ semantic fields receives `accepted` followed by its correlated error.
 Valid escaped NUL in entry/argv is semantic invalidity after acceptance; it must
 not be rejected by the syntax parser. The lease ABI must equal the compiled
 driver ABI before acceptance.
+
+Android request/accepted lease `packageName` uses decoded fullmatch
+`[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+`, with 3..223 UTF-8
+bytes. Each segment starts with an ASCII letter; digits and underscore are
+continuations only. Require at least two segments. Apply no trimming, case
+folding, locale classes, keyword blacklist, percent decoding or truncation.
+Decode JSON escapes before matching and counting. Invalid syntax uses the
+complete preaccept rejection tuple. Valid names are echoed exactly, including
+valid different identities: the driver cannot infer installed identity from
+its request. Next owns prelaunch catalog/host/installed/snapshot checks, and
+host/Core own accepted-event correlation. Keep later semantic errors correlated.
+OHOS Want fields and the release test-APK 200-character limit remain separate.
 
 Canonical capability strings use recursive scalar-value key ordering, exact
 frozen escaping and literal valid Unicode without normalization. Reject NUL,
@@ -144,6 +158,8 @@ real accepted candidate.
 | Same source but wrong run, attempt or build job | Reject declared-context binding |
 | Duplicate member, stale embedded provenance or changed APK | Reject supplied-member integrity |
 | Two identical raw malformed inventories | Reject unvalidated candidate input |
+| Package segment starts with digit/underscore, or exceeds 223 decoded bytes | Preaccept rejection; no stdout or action effects |
+| Valid package differs from the Lua catalog ID | Echo exact lease; leave independent identity checks to Next |
 
 ## Good / Base / Bad Cases
 
@@ -192,6 +208,14 @@ duplicate-safe inventory, wrong attempt/job, non-null runtime producers and
 equal-size altered APK bytes. Keep archive versus member digest domains separate.
 Run the discovered `test_ci_toolchain_records.py` suite in ordinary Python and
 `-S` on hosted platforms. No pure consistency result authorizes promotion.
+
+A46 driver tests exercise actual request parsing and accepted-event output.
+Cover 3/222/223-byte positives and 224/256-byte rejection, escaped decoded
+boundaries, letter-leading segments, wrong types and duplicate decoded keys.
+Assert no stdout, exact bounded stderr, exit 2 and no action effects for syntax
+failures. Valid different package names must echo exactly; later semantic
+errors must follow `accepted`. Keep Next identity and host correlation tests
+with those owners rather than inventing an expected identity in the driver.
 
 ## Wrong vs Correct
 

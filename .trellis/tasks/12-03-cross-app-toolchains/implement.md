@@ -3,7 +3,9 @@
 ## Current state
 
 Implementation authorized December 3. Amendment 1 source review and ACK are
-complete. Amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` owns the
+complete. Amendment 5 `67b384e0be946af43796852ceb920f15ee0b5c42` owns the
+decoded Android lease package grammar and A46 syntax/identity/correlation stages.
+Amendment 4 `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd` retains the
 decoded opaque engine/archive/artifact token rule and A45. Amendment 3
 `2ceb001003b4185b01544242116bb7fb0d07e1e4` retains canonical
 string/queryModes and ABI/NUL boundaries. Amendment 2's Android parser
@@ -133,6 +135,36 @@ steps in source job `144558341735`, Linux `144558342338` and Windows
 `144558342590`. Overall Quality and Apps/Native acceptance remain pending.
 Synthetic fixtures are not real receipts or release eligibility.
 
+## Amendment 4 hosted checkpoint and amendment 5 scope
+
+Source `a3fbed487e1ff4ab9877b70a0b73f38287d4e560` includes the reviewed
+A45 package checks (`f867e53`) and corrected Core source-obligation notes.
+Quality `47198082964`, attempt 1, succeeded with Linux `144585190533`, Windows
+`144585191071`, source `144585191408` and acceptance `144605668758` all green.
+The three ordinary/`-S` helper gates passed, including pure record and A45 tests.
+Apps `47198083013`, attempt 1, failed Android product build `144582044314`
+after three Maven Central HTTP 429 failures resolving Kotlin 2.0.21. The extension
+step did not run. Windows, OHOS, Linux and Web succeeded; Apple jobs and overall
+workflow remained unfinished at the checkpoint. Native `47198083198`, attempt 1,
+had eight successful producers and iOS still queued; no overall pass is recorded.
+
+Root exact-read amendment 5 design blob
+`40c81bc0e2da3c9339ecaab8c0069627d92c637a`, implementation-plan blob
+`cc147c9026accc8ce5632305d81b9c73c28178cc` and review receipt blob
+`2a0be7a9317f6caf8ad8f40047a21e12ffec86a0`. The assigned source change is
+limited to the existing native request package validator and real-driver A46
+fixtures: 223 decoded bytes and ASCII letter-leading segments. The preceding source
+permits a segment-leading underscore and 255 bytes. Keep the exact request lease
+echo and separate Next identity/host correlation boundaries. Hosted evidence for
+this correction is pending. Pure release records retain their amendment-4 pin
+until their unchanged-schema contract-pin adoption is separately reviewed.
+
+During A46 fixture preparation, p3 invoked local Python AST/oracle probes despite
+the cloud-only rule. The observed invocation ended with a syntax error. Root
+stopped that worker, froze its two source files and reassigned source-only review
+and correction. No local probe is validation evidence. The abandoned temporary
+probe directory is preserved; all executable acceptance remains on Actions.
+
 ## Ordered work
 
 1. Root records the exact contract and assigns disjoint file ownership. Review
@@ -161,6 +193,8 @@ Synthetic fixtures are not real receipts or release eligibility.
   closed lease/session validation and no effects before full validation.
 - A45 decoded visible-ASCII engine/archive/artifact identity grammar, fullmatch,
   exact lookup and unchanged path/canonical/schema rules at implemented boundaries.
+- A46 decoded package syntax at 3..223 bytes, exact echoed identities, complete
+  preaccept rejection and correlated later semantic errors at the driver boundary.
 - Compiled ABI mismatch before acceptance, semantic escaped NUL after acceptance,
   and both serializers against the four shared canonical byte/digest vectors.
 - No stdout and fixed bounded stderr/exit 2 before correlation; accepted lease
