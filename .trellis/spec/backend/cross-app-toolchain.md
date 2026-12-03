@@ -124,6 +124,9 @@ Use equal-length differing runtime bytes to exercise the digest gate. Rebind
 archive receipts when testing member rejection, so an earlier archive checksum
 failure cannot mask the intended assertion. Preserve pre-export tool evidence
 when an export fails, without changing failed/non-promotable report fields.
+Malformed ZIP-name fixtures must retain the intended bytes in both local and
+central headers. Assert `ZipInfo.orig_filename` before checking rejection;
+Windows ZIP writers normalize backslashes before writing the archive.
 When adding a tracked spec, update `.trellis/portable-files.json` in the same
 change. The source gate requires the complete tracked spec inventory.
 

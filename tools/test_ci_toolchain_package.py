@@ -188,6 +188,22 @@ def zip_bytes(entries):
     return result.getvalue()
 
 
+def zip_bytes_with_raw_name(name, payload=b"fixture"):
+    """Patch equal-width local/central names after zipfile normalizes inputs."""
+    encoded = name.encode("utf-8")
+    placeholder = b"x" * len(encoded)
+    data = bytearray(zip_bytes({placeholder.decode("ascii"): payload}))
+    local = data.index(b"PK\x03\x04")
+    central = data.index(b"PK\x01\x02")
+    for header, length_offset, name_offset in ((local, 26, 30), (central, 28, 46)):
+        length = struct.unpack_from("<H", data, header + length_offset)[0]
+        start = header + name_offset
+        if length != len(encoded) or data[start:start + length] != placeholder:
+            raise AssertionError("Fixture ZIP filename fields do not match the placeholder")
+        data[start:start + length] = encoded
+    return bytes(data)
+
+
 @contextmanager
 def windows_fixture_modes():
     """Supply explicit POSIX fixture metadata on Windows, not a production bypass."""
@@ -586,12 +602,15 @@ class ToolchainPackageTests(unittest.TestCase):
             ci.merged_manifest(b'<!DOCTYPE manifest [<!ENTITY x "secret">]><manifest/>')
 
     def test_checked_zip_rejects_paths_duplicates_links_modes_prefixes_and_crc(self):
-        for name in ("../escape", "/absolute", "C:/drive", "a\\b", "a//b", "a/./b", "a\nb"):
-            buffer = io.BytesIO()
-            with zipfile.ZipFile(buffer, "w") as archive:
-                archive.writestr(name, b"fixture")
+        for name in ("../escape", "/absolute", "C:/drive", r"C:\drive", r"a\b",
+                     "a//b", "a/./b", "a\nb"):
+            data = zip_bytes_with_raw_name(name)
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                members = archive.infolist()
+                self.assertEqual(len(members), 1)
+                self.assertEqual(members[0].orig_filename, name)
             with self.subTest(name=name), self.assertRaises(ci.PackageError):
-                with ci.CheckedZip(io.BytesIO(buffer.getvalue())):
+                with ci.CheckedZip(io.BytesIO(data)):
                     pass
         for mode in (stat.S_IFLNK | 0o777, stat.S_IFIFO | 0o600, stat.S_IFREG | 0o4755):
             info = zipfile.ZipInfo("entry")
