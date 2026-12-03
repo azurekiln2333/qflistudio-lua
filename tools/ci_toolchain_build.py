@@ -1,15 +1,23 @@
-"""Build/test the Lua extension on hosted Linux, using this job's product bytes.
+"""Build/test the Lua extension on hosted Linux from this job's product bytes.
 
-Actions-only validation, not release provenance, candidate/gate/promotion or a
-Next reusable harness. The host path imports the current Linux app runtime.
-Android imports final runtimes from both current product split APKs, then builds
-only p2's PIE and assembles p3's isolated universal package. Existing app gates,
-23 app artifact roots and downstream verification stay authoritative and intact.
-The owning contract is amendment 3,
-2ceb001003b4185b01544242116bb7fb0d07e1e4; its Android parser and project
-snapshot predecessor is amendment 2,
-9e74ae678acf87573700161c38bc83e4aa09334f. Neither amendment adds a build
-interface, and this helper creates no release record.
+Contract: Next amendment 4, `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`.
+Amendments 1–3 remain; amendment 3 `2ceb001003b4185b01544242116bb7fb0d07e1e4`
+retains the canonical capability and sealed snapshot, with amendment 2
+`9e74ae678acf87573700161c38bc83e4aa09334f` as the parser/snapshot predecessor.
+Amendment 4 updates token validation, not the build interface. Lua's fixed
+engine `lua-5.4.8` and emitted artifact ID `lua-bytecode` already satisfy its
+opaque visible-ASCII grammar; generic package validation remains owned by its
+validator/test owner.
+
+This helper is Actions-only component validation, not release provenance,
+candidate/gate/promotion or a Next reusable harness. At Lua source
+`4bae0e427d3748bc4b6b3b3413d94f4b24bc09ab`, hosted run `47133439307` attempt 1
+passed Linux product-runtime protocol checks and Android universal extension
+build/package/static inspection. Next-UID execution and runtime action
+acceptance, OHOS receiver integration, and release signing/promotion remain
+unverified. Existing app gates, 23 app artifact roots and downstream
+verification stay authoritative and intact. This helper creates no release
+record.
 """
 
 import argparse

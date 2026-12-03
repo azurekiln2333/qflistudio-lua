@@ -1,10 +1,20 @@
 # Lua Android action driver
 
-This directory implements the Lua-owned native boundary of Next contract
-`2ceb001003b4185b01544242116bb7fb0d07e1e4` (amendment 3), design sections
-2, 3, 6 and 7. Its amendment-2 parser/snapshot predecessor is
-`9e74ae678acf87573700161c38bc83e4aa09334f`.
-It is source awaiting hosted validation, not an availability or device receipt.
+This directory implements the Lua-owned native boundary of Next amendment 4,
+`bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, design sections 2, 3, 6 and 7.
+Amendments 1–3 remain in force. Amendment 3,
+`2ceb001003b4185b01544242116bb7fb0d07e1e4`, retains the canonical capability
+and sealed snapshot; amendment 2, `9e74ae678acf87573700161c38bc83e4aa09334f`,
+is the parser/snapshot predecessor. Amendment 4 updates token validation,
+not the build interface. The fixed Lua engine `lua-5.4.8` and emitted artifact
+ID `lua-bytecode` already satisfy the opaque visible-ASCII token grammar.
+
+Hosted component receipts exist for Lua source
+`4bae0e427d3748bc4b6b3b3413d94f4b24bc09ab`, run `47133439307` attempt 1:
+Linux product-runtime protocol checks passed, and Android universal extension
+build, package and static inspection passed. These do not establish Next-UID
+execution or runtime action acceptance. OHOS receiver integration and release
+signing/promotion also remain unverified.
 
 ## Build and package interface
 
