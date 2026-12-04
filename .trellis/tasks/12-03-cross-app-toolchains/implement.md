@@ -283,6 +283,90 @@ verifier implementations remain undelivered, as does the runtime receipt for
 both required emulator profiles with both APKs. The source-check preparation
 above satisfies none of these grant, runtime or publication gates.
 
+## December 4 native allocation ownership
+
+Commit `acf94233eb0e68461164974f680e99e2e9328d9e` closes the two reviewed
+FFI ownership gaps in `lib/lua_toolchain.dart`. Cleanup is established before
+token allocation and worker dispatch. Synchronous dispatch failure releases
+the untransferred token; an established worker retains its token until its
+original result settles. A separate isolate function captures only sendable
+arguments. An Arena owns path and argv allocations before the first encoding,
+and native result cleanup remains a separate inner `finally`. Cancellation
+still only signals the token. Public ABI and ordinary timeout defaults stay
+unchanged.
+
+The exact source passed Full applications `47344483854`, attempt 1, Native
+libraries `47344483859`, attempt 1, and Source quality `47344484021`, attempt 2.
+The first Quality attempt failed while downloading MSYS2 database metadata in
+Windows job `145080497702`. The failed-job rerun's returned jobs all succeeded:
+Windows `145107317092`, Linux `145107319863`, source `145107320499`, and
+acceptance `145113031500`. This is hosted execution evidence for that source,
+not a dedicated synchronous allocation/dispatch failure-injection test.
+
+Commit `a533e67` records the accepted grant and stage-release obligations in
+`research/ohos-adapter-boundary.md`. Unrestricted Lua still needs an independent
+supervisor process-tree acknowledgement. A VM result, token cancellation,
+transport failure or successful source compilation cannot supply that receipt.
+
+## December 4 OHOS graph and capability resource
+
+Commit `b88163148ad61743b9df7ae9ece3bddce0e0f220` connects EntryAbility to
+`../interop/shared/core/index` for actual ArkTS compilation. Hosted preparation
+also writes the canonical current-source capability document to the OHOS
+rawfile path and records its digest in the receiver binding. Generated receiver
+and rawfile paths remain ignored. The hosted audit reuses preparation through
+`prepare-ohos-source` before its source snapshot and HAP build.
+
+`inspect_ohos_app` now requires the standalone HAP capability member to match
+the inspector checkout's canonical document exactly. Its existing full-member
+comparison binds the embedded APP HAP to the standalone HAP. Collection and
+the downloaded-app verifier use this gate; synthetic negative cases include
+recomputed outer checksums and receipts. A matching pair of altered capability
+members is insufficient.
+
+Exact-head runs are Apps `47356743138`, Native `47356742791`, and Quality
+`47356743153`, all attempt 1. Quality completed successfully at
+2026-12-04T15:02:57Z. Windows `145123176700`, Linux `145123177088`, source
+`145123177385` and aggregate `145135762412` all succeeded. All three helper
+gates and both full VM suites succeeded. Linux Chrome and authored-content
+execution succeeded; the corresponding Windows steps were skipped.
+
+Apps OHOS job `145123176613` succeeded. Its raw log records exact Core
+sync/check, the release HAP, completed CompileArkTS and successful assembleApp.
+The source import connects that build to the selected receiver graph. Linux
+job `145123176806` succeeded, including protocol CTest 1/1 and driver tests
+25/25 against the product runtime. Neither compilation nor these host tests
+establishes OHOS runtime or device acceptance.
+
+Android job `145123175951` failed before extension construction: its real APK
+build exhausted three attempts to obtain Kotlin 2.0.21 dependencies from Maven
+Central, each rejected with HTTP 429. The extension step was skipped. That
+dependency-download failure remains a failed job and supplies no Android
+acceptance for this source.
+Apps finished with conclusion `failure` at 2026-12-04T15:48:09Z. The other
+seven producers succeeded. Downloaded verifier `145165061238` failed on
+`Application package identity/status mismatch: app-android-universal`,
+correctly rejecting the failed producer's payload. Native's final workflow
+and downloaded-verifier receipts remain pending at this checkpoint.
+
+Core selection `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` and frozen Next
+amendment 5 `67b384e0be946af43796852ceb920f15ee0b5c42` are unchanged.
+There is no registered receiver runtime host, actual owned stage/input-release
+route, accepted ordinary-app grant/revoke route, or unrestricted Lua supervisor
+receipt. OHOS actions remain empty. Accepted Next UID harness, uploader,
+attestation/verifier pins and both required emulator receipts remain missing.
+These owner gates keep the task in progress and PR #2 draft.
+
+A bounded source review rejected adding a private compile-only bridge as an
+independent product increment. Core's `ReceiverProjectStage` still requires
+actual input and stage release, and successful compile requires a published
+program artifact through the real grant port. The selected Core
+`receiver_host.ets` checks those artifacts at lines 335-345 and retains
+ownership on unconfirmed cleanup at lines 278-307. The Next unsupported
+grant/revoke receipt above remains the platform-owner dependency. Reopen
+runtime implementation when real stage/input release, supervisor acknowledgement
+and artifact-grant operations have an executable route and hosted evidence.
+
 ## Ordered work
 
 1. Root records the exact contract and assigns disjoint file ownership. Review

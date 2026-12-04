@@ -93,6 +93,18 @@ flutter run -t bin/lua_catalog_audit.dart
 
 The second entry point covers Lua only. Both entry points import Flutter material, so `dart run` cannot launch them. The OHOS package audit is a PowerShell script, not a Dart command. [`tools/build_ohos_audit.ps1`](../tools/build_ohos_audit.ps1) builds a HAP and retains a package hash report. Package inspection and device execution are separate acceptance gates.
 
+The OHOS audit requires `GITHUB_ACTIONS=true` and
+`RUNNER_ENVIRONMENT=github-hosted` before creating output. It invokes
+`ci_app_build.py prepare-ohos-source --output-dir <receipt>/ohos-source` before
+its source snapshot and HAP build. This synchronizes and checks the selected
+Core receiver, retains its provenance, and generates the canonical capability
+rawfile. EntryAbility imports the receiver index for real ArkTS compilation.
+The audit retains its standalone HAP inspection; the Apps producer and
+downloaded-app verifier additionally compare the standalone HAP and APP's
+embedded HAP and require capability bytes from the exact Lua source checkout.
+None of these component checks enables OHOS toolchain actions or establishes
+the unresolved runtime, input-stage, grant/revoke or device acceptance gates.
+
 ## Source layout
 
 ```text

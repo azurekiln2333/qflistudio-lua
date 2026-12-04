@@ -7,7 +7,8 @@ packaging or the pinned Flutter/core inputs. Native library CI remains separate.
 All validation, dependency installation, compilation, packaging and payload downloads
 run only in GitHub Actions. Local source inspection/editing is not CI evidence.
 
-The helper accepts init, setup-flutter, setup-ohos, build and finalize commands.
+The helper accepts init, setup-flutter, setup-ohos, prepare-ohos-source, build
+and finalize commands.
 QFLI_PLATFORM and QFLI_ARCH identify the job. Every build uses lib/main.dart.
 Eight matrix entries cover Windows/Linux x64, macOS ARM64/x64, Android three ABIs,
 iOS device ARM64, OHOS ARM64 and Web.
@@ -26,6 +27,12 @@ before building the secure-storage plugin.
 operate on `build/app-artifacts/app-$QFLI_PLATFORM-$QFLI_ARCH`.
 The workflow provides QFLI_PLATFORM, QFLI_ARCH, GITHUB_SHA, GITHUB_RUN_ID and
 RUNNER_TEMP. Finalize receives the job result, including setup/test failures.
+
+`python -B tools/ci_app_build.py prepare-ohos-source --output-dir <directory>`
+prepares the shared receiver and capability resource for the hosted OHOS audit.
+It requires an explicit output directory and exact Core checkout, and uses the
+same hosted guard and preparation function as the application build. It does
+not initialize an application manifest or establish a package pass.
 
 ## Source and toolchain identity
 
@@ -49,9 +56,9 @@ Update all active pins together, publish through the gate, and rerun full app,
 native and quality acceptance on the new Lua SHA, including runner-side package
 and intermediate verification. The baseline run is historical evidence, not a
 new acceptance pass. Never use runtime, per-job, silent or floating fallback,
-a branch, tag or unapproved revision. New exact-head Lua CI for this pin wave
-remains pending. Core's accepted source receipt does not establish Lua OHOS
-runtime acceptance. Do not use unrelated local core changes.
+a branch, tag or unapproved revision. Record exact-head Lua CI in the active
+task's implementation receipt. Core's accepted source receipt does not establish
+Lua OHOS runtime acceptance. Do not use unrelated local core changes.
 Use Flutter-OH tag 3.41.9+ohos-1.0.2 at
 62357a93d653bf844f730bb1f4b7cc9e2139d14e, Dart 3.11.5. Verify framework/engine
 identity and retain tool/app lockfiles. Pin the tool's two Git overrides to
@@ -79,12 +86,16 @@ Never change local user signing configuration or upload it.
 
 ## Hosted OHOS receiver source synchronization
 
-Only the OHOS application build synchronizes the shared receiver. First require
-the exact Core and Flutter checkout heads. Then require `GITHUB_ACTIONS=true`
-and `RUNNER_ENVIRONMENT=github-hosted` before running the synchronizer or writing
-receiver evidence. Bind the actual Lua checkout SHA, selected Core SHA, current
-run ID and attempt to the application manifest. Missing, malformed or differing
-context stops the build without a fallback.
+The OHOS application build and hosted audit share receiver preparation. The
+application build first requires the exact Core and Flutter checkout heads.
+The audit invokes `prepare-ohos-source` before its source snapshot and HAP
+build; the command checks the exact Core checkout. Require
+`GITHUB_ACTIONS=true` and `RUNNER_ENVIRONMENT=github-hosted` before running the
+synchronizer or writing receiver output. The audit script also checks this
+guard before creating its receipt directory. Bind the actual Lua checkout SHA,
+selected Core SHA, current run ID and attempt to `binding.json`, and to the
+application manifest when one is supplied. Missing, malformed or differing
+context stops preparation without a fallback.
 
 Run the selected Core checkout's `tool/interop/sync_ohos_receiver.py` with
 `--sync`, followed by `--check`, using the same explicit `--core-root`,
@@ -102,14 +113,29 @@ including both unchanged provenance files, in `reports/ohos-receiver/core`.
 Keep `sync.log`, `check.log` and `binding.json` in `reports/ohos-receiver`.
 The binding and application manifest's `ohos_receiver` record contain the exact
 Lua/Core/run/attempt context, provenance paths and manifest hash.
+After the source check, canonicalize the current checkout's
+`toolchain/capabilities.json` with `capability_document` and `canonical_json`.
+Write those exact bytes to
+`ohos/entry/src/main/resources/rawfile/qfli-toolchain/capabilities.json` and
+record `capabilities_sha256` in the binding. Both that resource and the generated
+`interop/shared/core` directory are ignored source-preparation outputs. Do not
+commit them or require them in ordinary source-only checkouts.
 
 `shared_source_synced_and_checked` establishes source consistency only. Retain
-`runtime_integration=not_run` and `device_tests=not_run`. Source presence and a
-successful HAP build do not establish that the compiler traversed these receiver
-modules before the actual import graph is connected. Runtime, device, OS
-identity and grant acceptance require their own integration evidence. This
-source step does not enable OHOS actions. Helper regressions and the real
-synchronization require Actions results for the published Lua commit.
+`runtime_integration=not_run` and `device_tests=not_run`. EntryAbility imports
+`../interop/shared/core/index`, connecting the shared source graph to the real
+ArkTS compilation. That source import still requires successful hosted
+compilation at the published Lua SHA. It registers no runtime host or ports.
+Runtime, device, OS identity and grant acceptance require their own evidence.
+OHOS actions remain empty.
+
+Required hosted cases: exact sync/check arguments and ordering before HAP/APP;
+matching retained source, manifest, digest and capability bytes; sync/check
+failure before compilation; and no output writes on a non-hosted invocation.
+Non-OHOS builds must never synchronize. Compilation failure must retain the
+checked tree and logs under the existing checksums. A copied but unreachable
+receiver tree is not compiled evidence; the real import plus successful ArkTS
+compilation is the required component case. Neither case proves device use.
 
 ## Package and failure contracts
 
@@ -140,6 +166,17 @@ metadata must fail even when both bundle names remain correct. Record both
 pack.info hashes and the full-member comparison result. Package and downstream
 verifier tests cover changed bundle identity, changed pack.info content,
 tampered HAP payload, malformed/missing APP, and complete APP/HAP round trips.
+
+The standalone HAP must contain
+`resources/rawfile/qfli-toolchain/capabilities.json` with the exact length and
+bytes of the canonical capability document from the inspector's own checkout.
+Record the actual member's `capabilities_sha256`. The full-member comparison
+then binds the embedded HAP to it. Missing, empty, BOM-prefixed, newline-suffixed,
+reformatted, invalid or different-revision resources fail even when both HAPs
+agree. Producer collection and the downloaded-app verifier use this gate.
+Hosted negative fixtures must recompute outer checksums and receipts so they
+exercise the semantic resource check. Matching two altered packages is wrong;
+matching each to the exact source document is the required successful case.
 
 `.github/release-artifacts.json` is schema 1 on branch `main`. Its Android
 selector is workflow `apps.yml`, artifact `app-android-universal`, APK glob

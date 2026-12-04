@@ -46,6 +46,30 @@ Each ordinary operation owns one Lua state. Cancellation tokens remain allocated
 the worker isolate finishes. `lua_close` runs before transferring captured
 buffers to the result because finalizers can append output and reallocate them.
 
+Create the result completion and cleanup owner before allocating a cancellation
+token. A synchronous worker-dispatch failure releases the untransferred token
+and rethrows. Once dispatch returns a worker future, only its settlement frees
+the token; the returned `LuaExecution.result` settles after that cleanup. Keep
+the isolate computation in `_runInIsolate`, capturing only sendable strings,
+integers and the immutable argument list. Reconstruct the native token pointer
+from its address in the worker. Do not capture the completion owner or FFI
+callbacks in the isolate computation.
+
+`_invokeNative` owns an `Arena` before encoding the first path. Allocate both
+paths, the argv table and its strings through it and release all in `finally`,
+including when a later encoding or allocation throws. The native result has
+its own inner `finally` and is freed exactly once after copying output.
+Allocating two paths before entering cleanup is wrong: failure on the second
+path leaks the first. Existing hosted native-backed execution, argument,
+failure and cancellation tests remain required; source review of this ownership
+ordering is not a dedicated allocation-failure injection result.
+
+`cancel()` sends a cooperative token signal. It does not join the worker or
+prove receiver `runtimeStopped` or `resourcesReleased`. Observe the original
+result and all runtime-owned I/O before reporting settlement. For unrestricted
+cross-app Lua, that VM settlement still does not prove process-tree cleanup;
+the frozen contract requires the supervisor's independent acknowledgement.
+
 Temporary files are project-owned. `os.tmpname()` exclusively creates and
 reserves a unique file in the canonical project root and returns its absolute
 path; the caller removes it. `io.tmpfile()` owns an exclusive read/write file
