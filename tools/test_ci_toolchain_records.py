@@ -38,7 +38,7 @@ def producer():
 
 def pins():
     # The frozen contract is real; both implementation pins are SYNTHETIC ONLY.
-    return {"contractSha": "bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd",
+    return {"contractSha": "67b384e0be946af43796852ceb920f15ee0b5c42",
             "coreSha": "2" * 40, "nextSha": "3" * 40}
 
 
@@ -201,12 +201,13 @@ class SyntheticRecordTests(unittest.TestCase):
                             self.assertRaisesRegex(ci.RecordError, "Duplicate JSON key"):
                         check(bad)
 
-    def test_amendment4_pin_keeps_release_named_ids_and_tokens_unchanged(self):
+    def test_amendment5_pin_keeps_release_named_ids_and_tokens_unchanged(self):
         """A45 opaque IDs are not runtimeInput IDs or numeric Actions artifact IDs."""
-        self.assertEqual(ci.CONTRACT_SHA, "bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd")
-        old = "2ceb001003b4185b01544242116bb7fb0d07e1e4"
-        self.rejects(changed(record(), ("pins", "contractSha"), old), "contractSha")
-        self.rejects(record(), "contractSha", expected_pins={**pins(), "contractSha": old})
+        self.assertEqual(ci.CONTRACT_SHA, "67b384e0be946af43796852ceb920f15ee0b5c42")
+        for old in ("bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd",
+                    "2ceb001003b4185b01544242116bb7fb0d07e1e4"):
+            self.rejects(changed(record(), ("pins", "contractSha"), old), "contractSha")
+            self.rejects(record(), "contractSha", expected_pins={**pins(), "contractSha": old})
         for opaque in ("!", "/", "\\", ":", '"', "Lua", "lua/id", "lua:id"):
             with self.subTest(runtime_id=opaque):
                 self.rejects(changed(record(), ("runtimeInputs", 0, "id"), opaque), "runtimeInput id")

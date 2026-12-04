@@ -1,9 +1,11 @@
 """Pure Lua same-producer record checks, limited v0 of Next's frozen contract.
 
-Contract: Next amendment 4, bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd,
-design blob 9ea3fe76c25afe3e007d338c06b15d4dd84892fc, and the unchanged
+Contract: Next amendment 5, 67b384e0be946af43796852ceb920f15ee0b5c42,
+design blob 40c81bc0e2da3c9339ecaab8c0069627d92c637a, and the unchanged
 release-gate/next-gate-records.schema.json + next-gate-contract-draft.md. Its
-predecessor is amendment 3, 2ceb001003b4185b01544242116bb7fb0d07e1e4.
+predecessor is amendment 4, bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd,
+design blob 9ea3fe76c25afe3e007d338c06b15d4dd84892fc. Amendment 4's predecessor
+is amendment 3, 2ceb001003b4185b01544242116bb7fb0d07e1e4.
 This module has no CLI, network, extraction, record writer or promotion path.
 Every non-null runtime producer fails as unsupported. This module checks only
 record shape, canonical bytes, declared context and original-member consistency.
@@ -33,7 +35,7 @@ from ci_toolchain_package import (
 )
 
 
-CONTRACT_SHA = "bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd"
+CONTRACT_SHA = "67b384e0be946af43796852ceb920f15ee0b5c42"
 REPOSITORY = "azurekiln2333/qflistudio-lua"
 WORKFLOW_PATH = ".github/workflows/apps.yml"
 PROVENANCE_MEMBER = "toolchain-provenance.json"
