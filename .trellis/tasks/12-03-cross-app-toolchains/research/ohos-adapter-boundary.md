@@ -2,19 +2,21 @@
 
 ## Scope and evidence status
 
-This note records the Lua-owned integration boundary introduced by Next amendment 1 at `a22773e89f6a04bfcb3006342c10da84fd1217cb` and retained by amendment 3 at `2ceb001003b4185b01544242116bb7fb0d07e1e4`. The current Next contract is amendment 4 at `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`, design blob `9ea3fe76c25afe3e007d338c06b15d4dd84892fc`. This is source-backed planning, not implementation or acceptance.
+This note records the Lua-owned integration boundary introduced by Next amendment 1 at `a22773e89f6a04bfcb3006342c10da84fd1217cb` and retained by amendment 3 at `2ceb001003b4185b01544242116bb7fb0d07e1e4`. The current Next contract is amendment 5 at `67b384e0be946af43796852ceb920f15ee0b5c42`, design blob `40c81bc0e2da3c9339ecaab8c0069627d92c637a`. This note records source evidence and pending Lua integration obligations.
 
-Reviewed immutable Core source objects:
+Reviewed immutable Core source objects retained as historical mapping provenance:
 
 - `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5` is the implementation source candidate. It changes `interop/ohos/receiver/v1/{index,receiver_host,session_registry,types}.ets` and `tool/interop/tests/receiver/host.test.ts`.
 - `080ba8b8494871396beab8b12f0721f74963bbea` contains the implementation and corrected guide. `docs/interop-toolchains.md` and `.trellis/spec/backend/toolchain-interop.md` document the same lifecycle. Read the guide for intent and the implementation for exact members.
 
-Source review of these two commits is complete. Accepted merged-green delivery remains missing. The delivered source receipts are not an approved consumer pin or hosted acceptance evidence. Unsettled preparation must retain session ownership. Artifact publication is accepted only after the synchronous `startRuntime` handle returns. Keep Lua's selected Core pin at `8e031313ffc8d531c5a6b4d131f721f35da04c86` and its OHOS action profile empty until the accepted handoff is integrated and validated.
+Source review of these two commits is complete. Core subsequently accepted merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` in receipt commit `0fff0893c8faee2d2a6f72d5c703d5d9acdbe74a`. Its `.trellis/tasks/12-03-cross-app-toolchains/research/accepted-merge-receipt.md` has blob `2adbaa469ba2178c3a903ff133572d4a7ddf1ad5`. The committed receipt records Core run `47254204593`, attempt 1, with 9/9 successful jobs and consumer run `47254204633`, attempt 1, with 2/2 successful jobs checking out the accepted merge. These are owner receipts read from the exact local Git object.
+
+This resolves the missing accepted Core source handoff. The receipt does not authorize a consumer pin wave or prove OS identity injection, URI grants, runtime stop, preview lifetime, device execution, signing or release promotion. Unsettled preparation must retain session ownership. Artifact publication is accepted only after the synchronous `startRuntime` handle returns. Keep Lua's selected Core pin at `8e031313ffc8d531c5a6b4d131f721f35da04c86` until coordinated replacement is authorized. Keep its OHOS action profile empty until the accepted handoff is integrated and validated.
 
 ## Current delivery status
 
 - Source review: complete for `b8c1de9` (implementation) and `080ba8b` (guide).
-- Accepted merged-green handoff: missing. The owner must supply the approved immutable implementation pin and its hosted-green receipt.
+- Accepted Core source handoff: received for merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, with the committed hosted-green receipt above. Consumer pin adoption requires separate authorization.
 - Lua platform/runtime bridge: not implemented. No Dart owner adapter, no ArkTS registration, no Flutter<->receiver seam exists in this repository.
 - OS stage/grant ports: not implemented. Nothing in this repository implements `ReceiverProjectStage`, grant read, finite-input preparation, or artifact grant publication.
 - Core host typed effects: the host maps its latched deadline reason to exit code 124 and cancellation/disposal to 130. This does not establish a new native ABI requirement. The adapter must preserve that authoritative deadline and report real completion without parsing diagnostic text.
@@ -65,7 +67,7 @@ The adapter must keep the session and input tree owned until `result` completes 
 
 ## Source-only mapping to `b8c1de9` / `080ba8b`
 
-This section maps the reviewed source APIs to Lua adapter obligations. The interfaces are present in Core source; their Lua platform implementations and hosted acceptance remain outstanding. Core-relative paths below refer to the exact implementation and guide objects listed above.
+This section maps the reviewed source APIs to Lua adapter obligations. The interfaces are present in Core source; their Lua platform implementations and hosted Lua integration acceptance remain outstanding. Core-relative paths below refer to the historical implementation and guide objects listed above.
 
 ### Shared preparation control (required on every preparation port)
 
@@ -112,16 +114,16 @@ Requirements for the Lua adapter implementation:
 
 The host latches the first `ReceiverStopReason` from deadline, cancellation/disposal, runtime completion or error. `ReceiverRuntimeOutcome.reason` contains only `completed`, `program_exit`, `close` and `receiver_error`; it has no timeout/cancel member. Timeout-versus-cancellation therefore comes from the host's latched reason, not from that runtime enum or diagnostic text. The host maps timeout to 124 and cancellation/disposal to 130, then reports confirmed or unconfirmed stop according to actual cleanup. A reviewed Lua bridge must preserve this ordering while retaining the current FFI's cooperative cancellation limitations.
 
-## Required handoff and Lua integration
+## Required consumer authorization and Lua integration
 
 The source APIs above answer the preparation, input and lifecycle seam questions. The following delivery work remains:
 
-1. Core supplies the approved immutable implementation SHA and hosted-green owner receipt naming its actual exported Dart/ArkTS APIs. The reviewed source candidates are not yet an accepted consumer pin.
-2. After acceptance, Lua integrates `createInteropReceiverHost` and its `onColdStart`, `onWarmWant`, `requestCancel`, `onReady` and `dispose` methods with the real OHOS ability lifecycle. Core supplies the receiver state machine; Lua must not duplicate its mailbox, session table or callback protocol.
+1. Root obtains coordinated authorization for the consumer pin replacement. The accepted Core source handoff does not authorize this pin wave.
+2. After authorized pin replacement, Lua integrates `createInteropReceiverHost` and its `onColdStart`, `onWarmWant`, `requestCancel`, `onReady` and `dispose` methods with the real OHOS ability lifecycle. Core supplies the receiver state machine; Lua must not duplicate its mailbox, session table or callback protocol.
 3. Lua implements the platform-to-Dart/native runtime bridge and the actual OS identity, stage/input and grant ports. Core does not provide a Flutter bridge implementation. The ports must satisfy bounded I/O, safe session-local input replacement, publication and cleanup contracts above.
 4. Hosted integration proves real Lua completion, deadline/cancel ordering, unconfirmed-stop ownership, newline-preserving bounded text and explicit truncation. Token-setting completion alone is insufficient.
 5. Canonical capability integration advertises only accepted actions. Keep the OHOS profile empty until validated. Compile additionally requires the real artifact-grant path and its hosted proof.
 
 Core owns authentication/identity validation, session binding, payload/grant policy, readiness/mailbox, generation/busy/cancel state, deadline delivery and terminal callback integrity. The Lua platform adapter supplies real OS identities, read grants, storage and runtime operations through those ports. It owns safe session-local `input.txt` preparation and truthful runtime results.
 
-This note records reviewed source contracts and remaining integration obligations. It changes no runtime, schema, capability or pin and supplies no hosted execution evidence.
+This note records reviewed source contracts, the accepted Core source receipt and remaining integration obligations. It changes no runtime, schema, capability or pin and establishes no Lua platform/runtime acceptance.
