@@ -101,6 +101,8 @@ Requirements for the Lua adapter implementation:
 
 `startRuntime` returns `ReceiverRuntimeHandle` synchronously, before any native asynchronous start. Artifact publication is accepted only after that call returns the handle. `ReceiverExecutionContext.publishArtifacts` rejects when called inside `startRuntime`, and it also rejects when the session is not owned, not live, not bound, or not dispatched. Adapters publish from a later continuation, await the grant, then settle completion. Successful compile requires an accepted program artifact such as `lua-bytecode`.
 
+The Next owner records the ordinary-app grant/revoke route as unsupported at `209aaa793e80914ac02382eb03479066d70074e8` in `.trellis/tasks/12-02-cross-app-toolchains/research/ohos-grant-revoke-owner-gate-review.md`, blob `91f69ac8bcb6b07105dda1caaefd26bdcbe92b3d`. Core's `payload_grants.ets` recovers and sweeps prior records before checking the epoch for a new grant. A matching epoch preserves the original 900000 ms deadline across restart. Epoch loss requires revocation before deleting owned data and removing the record. A rejected revoke retains the record for retry. Lua must reject new publication before creating a grant until the owner proves this route on the supported OS versions.
+
 ### Actual settled stop and release
 
 - `ReceiverRuntimeHandle.stopAndRelease(reason)` returns `ReceiverStopOutcome { runtimeStopped, resourcesReleased }`. Both flags must be true.
@@ -109,6 +111,8 @@ Requirements for the Lua adapter implementation:
 - Runtime completion triggers the host's stop/cleanup path; it alone is not cleanup confirmation. `previewReady`, focus and pause are nonterminal and do not complete a session.
 - A stop request or timeout alone never frees the busy slot. Uncooperative preparation retains it.
 - For Lua, `LuaExecution.cancel()` setting the native token is not stop confirmation. The adapter returns true runtime/resource flags only after `LuaExecution.result` and its owned runtime cleanup complete. Core separately awaits stage release before declaring `confirmedStop` and releasing the busy slot.
+
+At accepted Core `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, `ReceiverProjectStage.release(): Promise<boolean>` owns cleanup of the input grant, finite input and stage. A false result or rejection leaves the session and busy slot owned for retry, including after partial cleanup. Lua must establish input release on the actual SDK route independently of artifact revocation. For unrestricted Lua runs, the frozen contract also requires the supervisor to acknowledge process-tree cleanup. The embedded VM's result joins that invocation only.
 
 ### Typed reason mapping, and what it does not establish
 
