@@ -117,9 +117,10 @@ pending. Actual Lua platform/runtime binding and owned stage/grant ports still
 require implementation after acceptance. Artifact publication must follow the
 synchronous runtime ownership-handle return. Lua retains Core pin
 `8e031313ffc8d531c5a6b4d131f721f35da04c86` and empty OHOS actions.
-Next's actual UID harness, uploader and verifier remain undelivered. Root read
-amendment 4 receipt `bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd`; its Lua
-opaque-token adaptation and new hosted A45 coverage are the next source chunk.
+Next's actual UID harness, uploader and verifier remain undelivered. The source
+receipts above describe the earlier checkpoint. Later A45/A46 implementation
+and the accepted Core merge are recorded below; consumer pin adoption remains
+a separate authorization boundary.
 
 Root authorized p2 to add only `tools/ci_toolchain_records.py` and its test
 module. p3 reviewed this limited same-producer design against exact amendment 3.
@@ -156,14 +157,73 @@ limited to the existing native request package validator and real-driver A46
 fixtures: 223 decoded bytes and ASCII letter-leading segments. The preceding source
 permits a segment-leading underscore and 255 bytes. Keep the exact request lease
 echo and separate Next identity/host correlation boundaries. Hosted evidence for
-this correction is pending. Pure release records retain their amendment-4 pin
-until their unchanged-schema contract-pin adoption is separately reviewed.
+this correction was pending at that checkpoint. Pure release records then
+retained their amendment-4 pin; the separately reviewed adoption is recorded below.
 
 During A46 fixture preparation, p3 invoked local Python AST/oracle probes despite
 the cloud-only rule. The observed invocation ended with a syntax error. Root
 stopped that worker, froze its two source files and reassigned source-only review
 and correction. No local probe is validation evidence. The abandoned temporary
 probe directory is preserved; all executable acceptance remains on Actions.
+
+## December 4 fixture and record follow-up
+
+- `534e400693912d329b381237662381cf4c331e85` separates A46 fixture stages:
+  accepted success and later semantic cases emit `ran` without modifying the
+  sealed input. Preaccept rejection cases retain the file-writing execution
+  probe. Apps `47235608774`, attempt 1, succeeded, including downloaded verifier
+  `144749750705`. Quality `47235608719` succeeded. Native `47235608642`
+  had eight successful producers, one cancelled producer and a skipped verifier;
+  it is not a complete Native pass.
+- `c5d7052477aa9754cfafddbe1870acfc70a2f506` adopts the frozen amendment-5
+  contract pin in the pure record helper and fixtures. Stale amendment-4 and
+  amendment-3 pins reject. Schema fields and authentication limits are unchanged.
+- `6bea71853e11f69a7f235ea337fe903d245b2494` subsequently removed the
+  preaccept file-writing probe. Source review identified that coverage regression.
+  `a11527807cb778052f50b2d2e3623b09d9c78b42` restores only that probe and
+  documents the fixture-stage boundary. Independent source review found the
+  complete test file identical to the reviewed `534e400` source. Accepted and
+  later-semantic fixtures stay snapshot-stable. Hosted checks remain pending.
+  Hosted success at `6bea718` does not establish the restored probe's execution.
+
+At `6bea718`, Quality `47266469943`, attempt 1, completed successfully with
+all four jobs successful. Attempt-scoped Apps `47266469975` returned all eight
+producers and downloaded verifier `144839304614` successful. Android extension
+step 17 and Linux protocol step 16 explicitly succeeded. Native `47266469956`
+returned all nine producers and downloaded verifier `144842121623` successful.
+Both initial exact-attempt metadata requests returned EOF. A later bounded Apps
+metadata request confirmed completed/success at the same source and attempt.
+Native metadata still returned EOF; its workflow-level conclusion is unverified.
+No later source inherits these execution results. Full cross-app and release
+acceptance remains pending.
+
+## December 4 accepted Core source handoff
+
+Exact local Core receipt commit `0fff0893c8faee2d2a6f72d5c703d5d9acdbe74a`
+contains `research/accepted-merge-receipt.md` beneath its matching task directory,
+blob `2adbaa469ba2178c3a903ff133572d4a7ddf1ad5`. It accepts implementation
+merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` from Core PR #5,
+whose source head was `552f57d416fb63e03f598b2da5f467275d46752f`.
+
+The committed receipt records Core run `47254204593`, attempt 1, with nine
+successful jobs, including receiver/generation `144777261819` and genuine ArkTS
+`144777261962`. Consumer run `47254204633`, attempt 1, has two successful
+jobs, `144777261710` and `144777262098`, checking out the accepted merge.
+Receiver source-manifest digest is
+`075d71ab737c731414a804c094583484210efeb0ddd045df2e9f045a68c497de`.
+These are exact committed owner receipts read locally, not newly queried runs.
+
+This resolves the missing accepted Core source handoff. The receipt explicitly
+does not authorize a dependency pin wave or prove OS identity, grants, runtime
+cleanup, device execution, signing or promotion. Keep the selected Core pin
+`8e031313ffc8d531c5a6b4d131f721f35da04c86` until the coordinated replacement
+is authorized. Lua's real runtime bridge and owned stage/grant ports remain open.
+
+Next local committed tip `5fd42d5127c22d735603470436127cfd6da31e37` still
+leaves actual UID execution and green harness/uploader/verifier delivery open.
+Its release-gate draft blob `63d5e5dc721ffe712c5d24d4488fe153bf89f51d` is
+unchanged from frozen amendment 5. Its newer public-classifier transport receipt
+explicitly excludes UID/process proof and release eligibility. Keep PR #2 draft.
 
 ## Ordered work
 

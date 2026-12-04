@@ -138,15 +138,20 @@ Independent native and packaging work can proceed while these are delivered.
 
 Core subsequently supplied source candidate
 `009fbc3c23860780f9383a4c994fa95b3334b6b8` for its codec/catalog/dispatch and
-injected-port receiver. It has no accepted merged-green implementation receipt.
+injected-port receiver. That initial source receipt was not merged-green acceptance.
 Core acknowledged the preparation deadline/cancellation port gap and delivered
 revised source `b8c1de9dd40f3c1bf68f251aae3ace90e34f89f5`. Lua reviewed that
 source and the coherent source/guide receipt
 `080ba8b8494871396beab8b12f0721f74963bbea`. The required preparation control,
 owned finite input, typed host deadline and post-handle artifact publication
-seams are present in source. Accepted green delivery remains pending, as do the
-Lua platform/runtime bridge and owned stage/grant ports. Keep OHOS actions empty
-and the selected Core pin unchanged until that handoff is accepted and integrated.
+seams are present in source. Core later accepted merge
+`97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` in committed receipt
+`0fff0893c8faee2d2a6f72d5c703d5d9acdbe74a`, with Core and consumer hosted
+runs successful. The receipt does not authorize a consumer pin wave or establish
+OS/device integration. Lua's platform/runtime bridge and owned stage/grant ports
+remain open. Keep OHOS actions empty and the selected Core pin unchanged until
+the coordinated replacement is authorized and integrated. Exact receipt evidence
+and outstanding Next UID/harness delivery are recorded in `implement.md`.
 
 Review dispositions: research describes in-app Lua analyze, but the selected v1
 action boundary is run and proven compile. Add no analyze from that research.

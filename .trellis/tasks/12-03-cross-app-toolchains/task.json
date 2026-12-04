@@ -21,7 +21,7 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "The user authorized continuation and parallel Pi implementation on December 3. Keep the archived rollout and its preserved runtime pointers unchanged. Root owns Git and CI. Core and Next implementation pins await owner delivery; no integration or availability claim substitutes a contract SHA for implementation evidence.",
+  "notes": "The user authorized continuation and parallel Pi implementation on December 3. Keep the archived rollout and its preserved runtime pointers unchanged. Root owns Git and CI. Core merge 97cad7ed134f6f9f3f1dae00a1a4a51586b4a524 has an accepted hosted receipt, but consumer pin replacement still requires authorization. Actual Next UID/harness/uploader/verifier pins remain undelivered. Keep PR #2 draft; contract or component evidence does not establish full integration or availability.",
   "meta": {
     "contract_repository": "azurekiln2333/qflistudio-next",
     "contract_sha": "67b384e0be946af43796852ceb920f15ee0b5c42",
