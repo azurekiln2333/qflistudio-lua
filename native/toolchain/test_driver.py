@@ -357,10 +357,10 @@ class DriverTests(unittest.TestCase):
         assert_manifest_invalid_raw(raw_for(escaped(wide)), lease_for(wide))
 
         # Preaccept probes must reveal any accidental entry execution.
-        self.entry.write_text(
-            "local f=io.open('side-effect','w') ; if f then f:close() end ; io.write('ran')",
-            encoding="utf-8",
-        )
+        # Keep valid lexical-stage probes snapshot-stable. A project write would
+        # correctly become payload_integrity after execution, obscuring the
+        # package-name admission/correlation assertions.
+        self.entry.write_text("io.write('ran')", encoding="utf-8")
         # --- Preaccept rejection: 224 and 256 decoded bytes, escaped 224 as well.
         for count, size in ((222, 224), (254, 256)):
             name = "a." + "a" * count
