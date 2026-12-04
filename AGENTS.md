@@ -47,7 +47,9 @@ Initial coordinated writer: SQL coordinator, Herdr w62:p1, 2026-11-26.
 Use the sibling checkout path `../qflistudio-core` for operational files and manifests.
 Keep the Dart package identifier `qfli_studio_core`.
 Keep the selected core commit immutable in every tracked pin, hook, helper and workflow.
-The November 28 CORE_REF wave selects `8e031313ffc8d531c5a6b4d131f721f35da04c86`.
+The December 4 consumer selection pins `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`.
+The user authorized this replacement by continuing the coordinator's proposal for that exact SHA.
+The November 28 CORE_REF wave selected `8e031313ffc8d531c5a6b4d131f721f35da04c86`; retain it as historical evidence.
 The previous coordinator selection under core-last section 3 was `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
 Baseline Full applications run `44010859843` succeeded at Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with that historical pin.
 Attempted core `476a30acee21dc486ee2849dd8064a7be665e4d5` remains historical evidence.
@@ -59,7 +61,7 @@ A later explicit user-authorized selection must replace every active pin consist
 Do not use a runtime, silent, per-job or floating fallback.
 Do not use a branch, tag or unapproved commit.
 Earlier commit references stay recorded as historical evidence and are not rewritten.
-This authorized wave performs the previously deferred final core bump.
+The current pin wave requires new exact-head Lua CI and does not establish OHOS runtime acceptance.
 Do not edit a sibling repository implicitly.
 The reviewed inputs are listed in `.trellis/portable-files.json`.
 The seven historical sessions are summarized in `.trellis/project-progress.json`.

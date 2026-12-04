@@ -215,15 +215,33 @@ These are exact committed owner receipts read locally, not newly queried runs.
 
 This resolves the missing accepted Core source handoff. The receipt explicitly
 does not authorize a dependency pin wave or prove OS identity, grants, runtime
-cleanup, device execution, signing or promotion. Keep the selected Core pin
-`8e031313ffc8d531c5a6b4d131f721f35da04c86` until the coordinated replacement
-is authorized. Lua's real runtime bridge and owned stage/grant ports remain open.
+cleanup, device execution, signing or promotion. At this handoff checkpoint,
+the selected Core pin remained `8e031313ffc8d531c5a6b4d131f721f35da04c86`
+while coordinated replacement awaited authorization. Lua's real runtime bridge
+and owned stage/grant ports remain open.
 
 Next local committed tip `5fd42d5127c22d735603470436127cfd6da31e37` still
 leaves actual UID execution and green harness/uploader/verifier delivery open.
 Its release-gate draft blob `63d5e5dc721ffe712c5d24d4488fe153bf89f51d` is
 unchanged from frozen amendment 5. Its newer public-classifier transport receipt
 explicitly excludes UID/process proof and release eligibility. Keep PR #2 draft.
+
+## December 4 consumer pin selection
+
+The user continued the coordinator's concrete proposal to replace Core
+`8e031313ffc8d531c5a6b4d131f721f35da04c86` with accepted merge
+`97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` and continue the OHOS adapter.
+This is the consumer authorization for the coordinated pin wave; the owner
+receipt above supplies the accepted source evidence, not that authorization.
+Every active checkout, helper, hook, regression assertion and current selection
+record adopts this exact SHA together. Historical checkpoints retain their
+original pins and runs.
+
+New exact-head Lua Apps, Native and Quality runs remain pending for this change,
+including both downloaded-payload verifiers. The pin wave does not implement
+the Lua runtime bridge, owned stage/input or artifact-grant ports. OHOS actions
+remain empty until the integration passes its hosted gates. Actual Next UID,
+harness, uploader and verifier pins remain undelivered. Keep PR #2 draft.
 
 ## Ordered work
 
@@ -235,8 +253,10 @@ explicitly excludes UID/process proof and release eligibility. Keep PR #2 draft.
    capability/metadata inputs. Produce one universal ARM64+x86_64 package.
 4. p5 adds separate executable/package inspection and hosted regressions. Keep
    current app/native inspection and download verification unchanged.
-5. On green owner delivery, root synchronizes every active Core pin and p4 wires
-   the exact shared OHOS receiver/API to the Lua runtime. Record source provenance.
+5. Apply the December 4 authorized Core selection to every active pin and run
+   exact-head Lua CI. Then wire the accepted shared OHOS receiver/API to the Lua
+   runtime and actual owned stage/grant ports. Record source provenance and
+   hosted integration evidence before enabling OHOS actions.
 6. Wire the actual pinned Next reusable harness, same-attempt candidate/gate/
    promotion outputs and final four-field release entry. No synthetic pins.
 7. Review each completed change, commit separately and push the feature branch.

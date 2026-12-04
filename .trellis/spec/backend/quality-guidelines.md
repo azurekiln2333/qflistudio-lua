@@ -56,8 +56,11 @@ root. The only approved external inputs belong to
 - `../qflistudio-core/lib/services/studio_profile.dart`
 
 Authorize these exact manifest/path pairs, not a sibling-directory prefix.
-The November 28 CORE_REF wave selects active core
-`8e031313ffc8d531c5a6b4d131f721f35da04c86`. The previous coordinator
+The December 4 consumer selection pins active core
+`97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, authorized by the user's
+continuation of the coordinator's proposal for that exact SHA. The November 28
+CORE_REF wave selected `8e031313ffc8d531c5a6b4d131f721f35da04c86`;
+retain that pin as historical evidence. The previous coordinator
 selection under core-last section 3 was `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
 Baseline Full applications run `44010859843` succeeded at Lua
 `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with that historical pin. Attempted core
@@ -69,8 +72,9 @@ Require this one exact revision in every checkout, hook, helper and regression
 assertion. Update every static pin together, publish through the gate, and rerun
 full app, native and quality acceptance, including hook/clone checks and both
 package/intermediate verifiers, on the new Lua SHA. The historical passing run
-is historical evidence, not current acceptance. This authorized wave performs
-the previously deferred final-core bump.
+is historical evidence, not current acceptance. New exact-head Lua CI for this
+pin wave remains pending. The accepted Core source receipt does not establish
+Lua OHOS runtime acceptance.
 Do not use a floating ref, branch, tag, or runtime, per-job, silent or implicit
 fallback. Check real path containment so a symlink, junction or traversal cannot
 substitute another external file.

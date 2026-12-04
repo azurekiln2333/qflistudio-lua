@@ -11,16 +11,16 @@ Reviewed immutable Core source objects retained as historical mapping provenance
 
 Source review of these two commits is complete. Core subsequently accepted merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` in receipt commit `0fff0893c8faee2d2a6f72d5c703d5d9acdbe74a`. Its `.trellis/tasks/12-03-cross-app-toolchains/research/accepted-merge-receipt.md` has blob `2adbaa469ba2178c3a903ff133572d4a7ddf1ad5`. The committed receipt records Core run `47254204593`, attempt 1, with 9/9 successful jobs and consumer run `47254204633`, attempt 1, with 2/2 successful jobs checking out the accepted merge. These are owner receipts read from the exact local Git object.
 
-This resolves the missing accepted Core source handoff. The receipt does not authorize a consumer pin wave or prove OS identity injection, URI grants, runtime stop, preview lifetime, device execution, signing or release promotion. Unsettled preparation must retain session ownership. Artifact publication is accepted only after the synchronous `startRuntime` handle returns. Keep Lua's selected Core pin at `8e031313ffc8d531c5a6b4d131f721f35da04c86` until coordinated replacement is authorized. Keep its OHOS action profile empty until the accepted handoff is integrated and validated.
+This resolves the missing accepted Core source handoff. The receipt does not authorize a consumer pin wave or prove OS identity injection, URI grants, runtime stop, preview lifetime, device execution, signing or release promotion. On December 4, the user continued the coordinator's concrete proposal to replace historical pin `8e031313ffc8d531c5a6b4d131f721f35da04c86` with `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`. This separately authorizes the consumer selection. New exact-head Lua CI for the pin wave remains pending. Unsettled preparation must retain session ownership. Artifact publication is accepted only after the synchronous `startRuntime` handle returns. Keep the OHOS action profile empty until the accepted handoff is integrated and validated.
 
 ## Current delivery status
 
 - Source review: complete for `b8c1de9` (implementation) and `080ba8b` (guide).
-- Accepted Core source handoff: received for merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, with the committed hosted-green receipt above. Consumer pin adoption requires separate authorization.
+- Accepted Core source handoff: received for merge `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`, with the committed hosted-green receipt above. The December 4 consumer selection has separate user authorization.
 - Lua platform/runtime bridge: not implemented. No Dart owner adapter, no ArkTS registration, no Flutter<->receiver seam exists in this repository.
 - OS stage/grant ports: not implemented. Nothing in this repository implements `ReceiverProjectStage`, grant read, finite-input preparation, or artifact grant publication.
 - Core host typed effects: the host maps its latched deadline reason to exit code 124 and cancellation/disposal to 130. This does not establish a new native ABI requirement. The adapter must preserve that authoritative deadline and report real completion without parsing diagnostic text.
-- Selected Core pin `8e031313ffc8d531c5a6b4d131f721f35da04c86`: unchanged.
+- Selected Core pin: `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`. New exact-head Lua CI remains pending.
 - OHOS action profile: remains empty.
 
 ## Existing Lua runtime surface
@@ -114,16 +114,16 @@ Requirements for the Lua adapter implementation:
 
 The host latches the first `ReceiverStopReason` from deadline, cancellation/disposal, runtime completion or error. `ReceiverRuntimeOutcome.reason` contains only `completed`, `program_exit`, `close` and `receiver_error`; it has no timeout/cancel member. Timeout-versus-cancellation therefore comes from the host's latched reason, not from that runtime enum or diagnostic text. The host maps timeout to 124 and cancellation/disposal to 130, then reports confirmed or unconfirmed stop according to actual cleanup. A reviewed Lua bridge must preserve this ordering while retaining the current FFI's cooperative cancellation limitations.
 
-## Required consumer authorization and Lua integration
+## Authorized consumer selection and remaining Lua integration
 
 The source APIs above answer the preparation, input and lifecycle seam questions. The following delivery work remains:
 
-1. Root obtains coordinated authorization for the consumer pin replacement. The accepted Core source handoff does not authorize this pin wave.
-2. After authorized pin replacement, Lua integrates `createInteropReceiverHost` and its `onColdStart`, `onWarmWant`, `requestCancel`, `onReady` and `dispose` methods with the real OHOS ability lifecycle. Core supplies the receiver state machine; Lua must not duplicate its mailbox, session table or callback protocol.
+1. Root applies the December 4 authorized consumer selection consistently and obtains new exact-head Lua Apps, Native and Quality evidence, including both downloaded-payload verifiers. The accepted Core source handoff supplies separate source evidence.
+2. Lua integrates `createInteropReceiverHost` and its `onColdStart`, `onWarmWant`, `requestCancel`, `onReady` and `dispose` methods with the real OHOS ability lifecycle. Core supplies the receiver state machine; Lua must not duplicate its mailbox, session table or callback protocol.
 3. Lua implements the platform-to-Dart/native runtime bridge and the actual OS identity, stage/input and grant ports. Core does not provide a Flutter bridge implementation. The ports must satisfy bounded I/O, safe session-local input replacement, publication and cleanup contracts above.
 4. Hosted integration proves real Lua completion, deadline/cancel ordering, unconfirmed-stop ownership, newline-preserving bounded text and explicit truncation. Token-setting completion alone is insufficient.
 5. Canonical capability integration advertises only accepted actions. Keep the OHOS profile empty until validated. Compile additionally requires the real artifact-grant path and its hosted proof.
 
 Core owns authentication/identity validation, session binding, payload/grant policy, readiness/mailbox, generation/busy/cancel state, deadline delivery and terminal callback integrity. The Lua platform adapter supplies real OS identities, read grants, storage and runtime operations through those ports. It owns safe session-local `input.txt` preparation and truthful runtime results.
 
-This note records reviewed source contracts, the accepted Core source receipt and remaining integration obligations. It changes no runtime, schema, capability or pin and establishes no Lua platform/runtime acceptance.
+This note records reviewed source contracts, the accepted Core source receipt, the authorized consumer selection and remaining integration obligations. It establishes no Lua platform/runtime acceptance. PR #2 remains draft.

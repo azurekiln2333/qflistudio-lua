@@ -527,7 +527,7 @@ class PayloadTests(unittest.TestCase):
 
     def test_workflow_checkouts_bind_application_to_pr_head_and_core_to_fixed_pin(self):
         head_ref = "${{ github.event.pull_request.head.sha || github.sha }}"
-        expected_core = "8e031313ffc8d531c5a6b4d131f721f35da04c86"
+        expected_core = "97cad7ed134f6f9f3f1dae00a1a4a51586b4a524"
         for workflow in ("apps", "native"):
             with self.subTest(workflow=workflow):
                 text = (ci.ROOT / f".github/workflows/{workflow}.yml").read_text(encoding="utf-8")

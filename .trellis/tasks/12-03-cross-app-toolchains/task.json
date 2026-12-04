@@ -21,13 +21,13 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "The user authorized continuation and parallel Pi implementation on December 3. Keep the archived rollout and its preserved runtime pointers unchanged. Root owns Git and CI. Core merge 97cad7ed134f6f9f3f1dae00a1a4a51586b4a524 has an accepted hosted receipt, but consumer pin replacement still requires authorization. Actual Next UID/harness/uploader/verifier pins remain undelivered. Keep PR #2 draft; contract or component evidence does not establish full integration or availability.",
+  "notes": "The user authorized continuation and parallel Pi implementation on December 3. On December 4, the user continued the coordinator's exact-SHA proposal to select Core 97cad7ed134f6f9f3f1dae00a1a4a51586b4a524. Keep the archived rollout and its preserved runtime pointers unchanged. Root owns Git and CI. The accepted Core source receipt is separate from consumer authorization. New exact-head Lua CI for the pin wave is pending; OHOS bridge/stage/grant integration remains incomplete and its actions remain empty. Actual Next UID/harness/uploader/verifier pins remain undelivered. Keep PR #2 draft; contract or component evidence does not establish full integration or availability.",
   "meta": {
     "contract_repository": "azurekiln2333/qflistudio-next",
     "contract_sha": "67b384e0be946af43796852ceb920f15ee0b5c42",
     "previous_contract_sha": "bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd",
     "baseline_sha": "b708c83949ab552039a06a1335d512c4b2249162",
-    "selected_core_sha": "8e031313ffc8d531c5a6b4d131f721f35da04c86",
+    "selected_core_sha": "97cad7ed134f6f9f3f1dae00a1a4a51586b4a524",
     "preserved_untracked_path": "icon/"
   }
 }

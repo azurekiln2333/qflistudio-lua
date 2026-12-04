@@ -130,11 +130,14 @@ the actual reviewed harness and attestation inputs exist.
 
 ## External dependencies
 
-The selected app Core pin remains `8e031313ffc8d531c5a6b4d131f721f35da04c86`
-until the owner delivers the approved green replacement. Request and review the
-actual Core codec/catalog/receiver APIs and immutable Next harness/generator/
-verifier pins before wiring. Do not invent APIs, floating refs or pass receipts.
-Independent native and packaging work can proceed while these are delivered.
+The selected app Core pin is `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`.
+The user's December 4 continuation authorizes the coordinator's proposal for
+that exact SHA, replacing the historical November 28 selection
+`8e031313ffc8d531c5a6b4d131f721f35da04c86`. New exact-head Lua CI for the
+pin wave remains pending. Review the actual Core codec/catalog/receiver APIs
+and immutable Next harness/generator/verifier pins before wiring. Do not invent
+APIs, floating refs or pass receipts. Independent native and packaging work can
+proceed while the remaining Next inputs are delivered.
 
 Core subsequently supplied source candidate
 `009fbc3c23860780f9383a4c994fa95b3334b6b8` for its codec/catalog/dispatch and
@@ -147,11 +150,11 @@ owned finite input, typed host deadline and post-handle artifact publication
 seams are present in source. Core later accepted merge
 `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` in committed receipt
 `0fff0893c8faee2d2a6f72d5c703d5d9acdbe74a`, with Core and consumer hosted
-runs successful. The receipt does not authorize a consumer pin wave or establish
-OS/device integration. Lua's platform/runtime bridge and owned stage/grant ports
-remain open. Keep OHOS actions empty and the selected Core pin unchanged until
-the coordinated replacement is authorized and integrated. Exact receipt evidence
-and outstanding Next UID/harness delivery are recorded in `implement.md`.
+runs successful. That receipt is separate from the consumer selection above and
+does not establish OS/device integration. Lua's platform/runtime bridge and owned
+stage/grant ports remain open. Keep OHOS actions empty until the integration is
+implemented and validated. Exact receipt evidence and outstanding Next
+UID/harness delivery are recorded in `implement.md`. PR #2 remains draft.
 
 Review dispositions: research describes in-app Lua analyze, but the selected v1
 action boundary is run and proven compile. Add no analyze from that research.
