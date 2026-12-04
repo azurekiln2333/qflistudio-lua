@@ -16,15 +16,30 @@ from unittest.mock import patch
 import zipfile
 
 import ci_app_build as ci
+from ci_toolchain_package import canonical_json, capability_document
+from inspect_lua_hap import OHOS_CAPABILITIES_MEMBER
 
 
-def ohos_hap(*, bundle_name=ci.OHOS_BUNDLE_NAME, pack_info=None, payload=b"verified flutter payload"):
+_SOURCE_CAPABILITIES = object()
+
+
+def ohos_capability_bytes():
+    source = Path(__file__).resolve().parents[1] / "toolchain/capabilities.json"
+    return canonical_json(capability_document(source.read_bytes()))
+
+
+def ohos_hap(*, bundle_name=ci.OHOS_BUNDLE_NAME, pack_info=None,
+             payload=b"verified flutter payload", capabilities=_SOURCE_CAPABILITIES):
+    if capabilities is _SOURCE_CAPABILITIES:
+        capabilities = ohos_capability_bytes()
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("module.json", json.dumps({"app": {"bundleName": bundle_name}}))
         archive.writestr("pack.info", json.dumps(pack_info or {"summary": {"app": {
             "bundleName": bundle_name}}}))
         archive.writestr("entry/resources/payload.bin", payload)
+        if capabilities is not None:
+            archive.writestr(OHOS_CAPABILITIES_MEMBER, capabilities)
     return buffer.getvalue()
 
 
@@ -808,6 +823,9 @@ class ApplicationPackageTests(unittest.TestCase):
             root = Path(directory).resolve()
             args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=root / "artifact",
                                       flutter_root=root / "sdk")
+            source_caps = (ci.ROOT / "toolchain/capabilities.json").read_bytes()
+            (root / "toolchain").mkdir()
+            (root / "toolchain/capabilities.json").write_bytes(source_caps + b"\n")
             events, copied = [], {}
             manifest = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
                         "github_run_id": "123", "github_run_attempt": "2", "device_tests": "not_run"}
@@ -857,6 +875,10 @@ class ApplicationPackageTests(unittest.TestCase):
                               "github_run_id": "123", "github_run_attempt": "2"})
             self.assertEqual(binding["source_manifest_sha256"],
                              hashlib.sha256(copied["CORE-SOURCE-MANIFEST.json"]).hexdigest())
+            resource = root / "ohos/entry/src/main" / ci.OHOS_CAPABILITIES_MEMBER
+            expected_caps = ci.canonical_json(ci.capability_document(source_caps))
+            self.assertEqual(resource.read_bytes(), expected_caps)
+            self.assertEqual(binding["capabilities_sha256"], hashlib.sha256(expected_caps).hexdigest())
             self.assertEqual((args.output / binding["source_manifest"]).read_bytes(),
                              copied["CORE-SOURCE-MANIFEST.json"])
             self.assertEqual((args.output / binding["source_digest"]).read_bytes(), copied["CORE-SOURCE.sha256"])
@@ -1230,6 +1252,8 @@ class ApplicationPackageTests(unittest.TestCase):
                 "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "assembled"}}})
             app.write_bytes(ohos_app(embedded))
             report = ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+            self.assertEqual(report["capabilities_sha256"],
+                             hashlib.sha256(ohos_capability_bytes()).hexdigest())
             self.assertTrue(report["embedded_hap_payload_matches"])
             self.assertEqual(report["payload_comparison"],
                              "all_hap_member_sha256_except_root_pack.info")
@@ -1255,6 +1279,70 @@ class ApplicationPackageTests(unittest.TestCase):
             app.write_bytes(ohos_app(embedded)[:-22])
             with self.assertRaises((RuntimeError, zipfile.BadZipFile)):
                 ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+
+    def test_ohos_app_inspector_rejects_matching_invalid_capability_resources(self):
+        canonical = ohos_capability_bytes()
+        document = capability_document(canonical)
+        wrong = canonical_json({**document, "revision": document["revision"] + 1})
+        cases = (
+            ("missing", None, "OHOS HAP is missing resources/rawfile/qfli-toolchain/capabilities.json"),
+            ("empty", b"", "capability resource is not the canonical source document"),
+            ("trailing-lf", canonical + b"\n", "capability resource is not the canonical source document"),
+            ("pretty", json.dumps(document, indent=2).encode("utf-8"),
+             "capability resource is not the canonical source document"),
+            ("bom", b"\xef\xbb\xbf" + canonical, "capability resource is not the canonical source document"),
+            ("escaped", canonical.replace(b'"lua"', b'"\\u006cua"'),
+             "capability resource is not the canonical source document"),
+            ("wrong-revision", wrong, "capability resource is not the canonical source document"),
+            ("invalid-json", b"{", "capability resource is not the canonical source document"),
+            ("invalid-utf8", b"\xff", "capability resource is not the canonical source document"),
+        )
+        for label, capabilities, error in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                hap = ohos_hap(capabilities=capabilities)
+                standalone = root / "entry-default-unsigned.hap"
+                standalone.write_bytes(hap)
+                app = root / "ohos-default-unsigned.app"
+                app.write_bytes(ohos_app(hap))
+                # Matching HAP copies alone cannot establish canonical source identity.
+                with self.assertRaisesRegex(RuntimeError, error):
+                    ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+
+    def test_ohos_app_inspector_rejects_changed_embedded_capability_resources(self):
+        for capabilities in (None, ohos_capability_bytes() + b"\n"):
+            with self.subTest(capabilities=capabilities), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                standalone = root / "entry-default-unsigned.hap"
+                standalone.write_bytes(ohos_hap())
+                app = root / "ohos-default-unsigned.app"
+                app.write_bytes(ohos_app(ohos_hap(capabilities=capabilities)))
+                with self.assertRaisesRegex(RuntimeError, "payload differs from the standalone HAP"):
+                    ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+
+    def test_ohos_collection_retains_the_actual_capability_resource_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "pubspec.yaml").write_text("version: 1.0.0+1\n", encoding="utf-8")
+            hap = ohos_hap()
+            hap_path = root / "build/ohos/hap/entry-default-unsigned.hap"
+            hap_path.parent.mkdir(parents=True)
+            hap_path.write_bytes(hap)
+            app = root / "ohos/build/outputs/default/ohos-default-unsigned.app"
+            app.parent.mkdir(parents=True)
+            app.write_bytes(ohos_app(hap))
+            output = root / "artifacts/app-ohos-arm64-v8a"
+            (output / "reports").mkdir(parents=True)
+            args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=output)
+            manifest = {}
+            with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_mobile", return_value={}):
+                ci.collect(args, manifest, root)
+            reports = json.loads((output / "reports/package-inspection.json").read_text(encoding="utf-8"))
+            with zipfile.ZipFile(output / "packages" / hap_path.name) as archive:
+                resource = archive.read(OHOS_CAPABILITIES_MEMBER)
+            self.assertEqual(resource, ohos_capability_bytes())
+            self.assertEqual(reports[1]["capabilities_sha256"], hashlib.sha256(resource).hexdigest())
+            self.assertTrue(manifest["application_package"])
 
     def test_mobile_packages_are_listed_as_installers_without_the_store_bundle(self):
         with tempfile.TemporaryDirectory() as directory:

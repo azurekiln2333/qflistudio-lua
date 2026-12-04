@@ -20,7 +20,8 @@ import zipfile
 
 import ci_app_installers as installers
 import ci_payloads as payloads
-from inspect_lua_hap import (CORE_ASSETS, OHOS_BUNDLE_NAME, REQUIRED_EXPORTS,
+from ci_toolchain_package import canonical_json, capability_document
+from inspect_lua_hap import (CORE_ASSETS, OHOS_BUNDLE_NAME, OHOS_CAPABILITIES_MEMBER, REQUIRED_EXPORTS,
                             core_source_binding, elf_info, inspect_ohos_app)
 
 
@@ -754,7 +755,7 @@ def collect(args, manifest, core):
     manifest["verification"] = "release_compiled_and_package_inspected"
 
 
-def sync_ohos_receiver(args, manifest):
+def sync_ohos_receiver(args, manifest=None):
     """Retain pinned receiver source evidence; this is not runtime acceptance."""
     if (os.environ.get("GITHUB_ACTIONS") != "true"
             or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"):
@@ -769,7 +770,7 @@ def sync_ohos_receiver(args, manifest):
     for key in ("github_run_id", "github_run_attempt"):
         if re.fullmatch(r"[1-9][0-9]*", context[key] or "") is None:
             raise RuntimeError("OHOS receiver source requires the current Actions run and attempt")
-    if any(manifest.get(key) != value for key, value in context.items()):
+    if manifest is not None and any(manifest.get(key) != value for key, value in context.items()):
         raise RuntimeError("OHOS receiver source context differs from the application manifest")
 
     core = ROOT.parent / "qflistudio-core"
@@ -788,6 +789,10 @@ def sync_ohos_receiver(args, manifest):
     if (source_record.get("sourceRevision") != CORE_COMMIT
             or (source / "CORE-SOURCE.sha256").read_bytes() != (source_digest + "\n").encode("ascii")):
         raise RuntimeError("OHOS receiver source manifest differs from its checked Core binding")
+    capabilities = canonical_json(capability_document((ROOT / "toolchain/capabilities.json").read_bytes()))
+    resource = ROOT / "ohos/entry/src/main" / OHOS_CAPABILITIES_MEMBER
+    resource.parent.mkdir(parents=True, exist_ok=True)
+    resource.write_bytes(capabilities)
     # The Core check established the complete source closure. Keep those exact
     # bytes, including both provenance files, separate from application packages.
     retained = reports / "core"
@@ -798,16 +803,22 @@ def sync_ohos_receiver(args, manifest):
         "consumer_root": consumer.relative_to(ROOT).as_posix(),
         "source_manifest": (retained / source_manifest.name).relative_to(args.output).as_posix(),
         "source_manifest_sha256": source_digest,
+        "capabilities_sha256": hashlib.sha256(capabilities).hexdigest(),
         "source_digest": (retained / "CORE-SOURCE.sha256").relative_to(args.output).as_posix(),
         "runtime_integration": "not_run", "device_tests": "not_run",
     }
     write_json(reports / "binding.json", evidence)
-    manifest["ohos_receiver"] = evidence
+    if manifest is not None:
+        manifest["ohos_receiver"] = evidence
+
+
+def require_core_checkout():
+    if git_head(ROOT.parent / "qflistudio-core") != CORE_COMMIT:
+        raise RuntimeError("Core checkout differs from the pinned revision")
 
 
 def build(args, manifest):
-    if git_head(ROOT.parent / "qflistudio-core") != CORE_COMMIT:
-        raise RuntimeError("Core checkout differs from the pinned revision")
+    require_core_checkout()
     if git_head(args.flutter_root) != FLUTTER_COMMIT:
         raise RuntimeError("Flutter checkout differs from the pinned revision")
     if args.platform == "ohos":
@@ -904,7 +915,8 @@ def write_checksums(output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("init", "setup-flutter", "setup-ohos", "build", "finalize"))
+    parser.add_argument("command", choices=("init", "setup-flutter", "setup-ohos", "prepare-ohos-source",
+                                            "build", "finalize"))
     parser.add_argument("--platform", default=os.environ.get("QFLI_PLATFORM"), choices=tuple(SIGNING))
     parser.add_argument("--arch", default=os.environ.get("QFLI_ARCH"))
     parser.add_argument("--output-dir", type=Path)
@@ -912,6 +924,13 @@ def main():
                         default=Path(os.environ.get("QFLI_FLUTTER_ROOT", str(Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "qfli-flutter-oh"))))
     parser.add_argument("--job-status", default="success", choices=("success", "failure", "cancelled"))
     args = parser.parse_args()
+    if args.command == "prepare-ohos-source":
+        if not args.output_dir:
+            parser.error("prepare-ohos-source requires --output-dir for its source receipt")
+        args.output = args.output_dir.resolve()
+        require_core_checkout()
+        sync_ohos_receiver(args)
+        return
     if not args.platform or not args.arch:
         parser.error("--platform and --arch (or QFLI_PLATFORM/QFLI_ARCH) are required")
     args.output = (args.output_dir or ROOT / f"build/app-artifacts/app-{args.platform}-{args.arch}").resolve()
