@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -170,28 +171,36 @@ class LuaToolchain {
         .lookupFunction<_TokenActionNative, _TokenActionDart>(
           'qfli_lua_token_free',
         );
-    final token = newToken();
-    if (token == nullptr) throw StateError('Lua runtime is out of memory');
+    // Install cleanup before acquiring the token or dispatching the worker.
+    final completion = Completer<LuaToolResult>();
+    late final Pointer<Void> token;
     var finished = false;
-    final result =
-        Isolate.run(
-          () => _invokeNative(
-            path,
-            'run',
-            file,
-            projectDirectory,
-            timeLimit.inMilliseconds,
-            tokenAddress: token.address,
-            commandLine: arguments,
-            scriptIndex: scriptIndex,
-          ),
-        ).whenComplete(() {
-          finished = true;
-          freeToken(token);
-        });
-    return LuaExecution._(result, () {
+    final result = completion.future.whenComplete(() {
+      finished = true;
+      freeToken(token);
+    });
+    final execution = LuaExecution._(result, () {
       if (!finished) cancelToken(token);
     });
+    token = newToken();
+    if (token == nullptr) throw StateError('Lua runtime is out of memory');
+    final Future<LuaToolResult> worker;
+    try {
+      worker = _runInIsolate(
+        path,
+        file,
+        projectDirectory,
+        timeLimit.inMilliseconds,
+        token.address,
+        arguments,
+        scriptIndex,
+      );
+    } catch (_) {
+      freeToken(token);
+      rethrow;
+    }
+    completion.complete(worker);
+    return execution;
   }
 
   Future<LuaToolResult> check(String file) {
@@ -283,6 +292,29 @@ class LuaToolchain {
   }
 }
 
+// Keep native pointers, FFI callbacks and the completion handle outside the
+// computation's capture scope. The worker reconstructs the pointer locally.
+Future<LuaToolResult> _runInIsolate(
+  String? libraryPath,
+  String file,
+  String projectDirectory,
+  int timeoutMs,
+  int tokenAddress,
+  List<String> commandLine,
+  int scriptIndex,
+) => Isolate.run(
+  () => _invokeNative(
+    libraryPath,
+    'run',
+    file,
+    projectDirectory,
+    timeoutMs,
+    tokenAddress: tokenAddress,
+    commandLine: commandLine,
+    scriptIndex: scriptIndex,
+  ),
+);
+
 DynamicLibrary _openLibrary(String? explicitPath) {
   if (explicitPath != null) return DynamicLibrary.open(explicitPath);
   if (Platform.isIOS) return DynamicLibrary.process();
@@ -330,13 +362,12 @@ LuaToolResult _invokeNative(
 }) {
   final library = _openLibrary(libraryPath);
   final free = library.lookupFunction<_FreeNative, _FreeDart>('qfli_lua_free');
-  final first = file.toNativeUtf8();
-  final second = secondPath?.toNativeUtf8();
   // The native call builds the table before returning and never keeps these
   // pointers, so they only have to outlive this isolate's call.
-  Pointer<Pointer<Utf8>> argv = nullptr;
-  final owned = <Pointer<Utf8>>[];
+  final arena = Arena();
   try {
+    final first = file.toNativeUtf8(allocator: arena);
+    final second = secondPath?.toNativeUtf8(allocator: arena);
     final Pointer<_NativeResult> result;
     switch (action) {
       case 'run':
@@ -359,11 +390,9 @@ LuaToolResult _invokeNative(
                 'qfli_lua_run_with_argv',
               );
           argvCount = commandLine.length;
-          argv = calloc<Pointer<Utf8>>(argvCount);
+          final argv = arena<Pointer<Utf8>>(argvCount);
           for (var index = 0; index < argvCount; index++) {
-            final encoded = commandLine[index].toNativeUtf8();
-            owned.add(encoded);
-            argv[index] = encoded;
+            argv[index] = commandLine[index].toNativeUtf8(allocator: arena);
           }
           runWithToken =
               (
@@ -428,11 +457,6 @@ LuaToolResult _invokeNative(
       free(result);
     }
   } finally {
-    calloc.free(first);
-    if (second != null) calloc.free(second);
-    for (final encoded in owned) {
-      calloc.free(encoded);
-    }
-    if (argv != nullptr) calloc.free(argv);
+    arena.releaseAll();
   }
 }
