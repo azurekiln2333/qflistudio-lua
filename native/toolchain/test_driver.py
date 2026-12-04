@@ -262,10 +262,8 @@ class DriverTests(unittest.TestCase):
         self.assert_rejection(self.invoke(raw=exact + b" "))
 
     def test_package_name_a46_grammar_and_stages(self) -> None:
-        self.entry.write_text(
-            "local f=io.open('side-effect','w') ; if f then f:close() end ; io.write('ran')",
-            encoding="utf-8",
-        )
+        # Accepted execution must preserve the sealed project snapshot.
+        self.entry.write_text("io.write('ran')", encoding="utf-8")
         base = self.request_bytes()
         marker = b'"packageName":"com.azurekiln.qfli.script.toolchain"'
         self.assertIn(marker, base)
@@ -358,6 +356,11 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(len(escaped(wide)), 6 * 223 + 2)
         assert_manifest_invalid_raw(raw_for(escaped(wide)), lease_for(wide))
 
+        # Preaccept probes must reveal any accidental entry execution.
+        self.entry.write_text(
+            "local f=io.open('side-effect','w') ; if f then f:close() end ; io.write('ran')",
+            encoding="utf-8",
+        )
         # --- Preaccept rejection: 224 and 256 decoded bytes, escaped 224 as well.
         for count, size in ((222, 224), (254, 256)):
             name = "a." + "a" * count
@@ -432,6 +435,7 @@ class DriverTests(unittest.TestCase):
 
         # --- Correlation: a lexically valid different package is echoed exactly.
         # The driver has no catalog, host-app or installed-identity knowledge.
+        self.entry.write_text("io.write('ran')", encoding="utf-8")
         for name in ("com.example.other", "a.B", "android" + ".x"):
             with self.subTest(correlatable=name):
                 expected = lease_for(name)
