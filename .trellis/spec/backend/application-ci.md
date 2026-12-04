@@ -77,6 +77,40 @@ and compatible18. Omit compileSdkVersion so the verified API26 bundle supplies
 the compilation SDK: Hvigor rejects an explicit 26.0.0(26) value in this setup.
 Never change local user signing configuration or upload it.
 
+## Hosted OHOS receiver source synchronization
+
+Only the OHOS application build synchronizes the shared receiver. First require
+the exact Core and Flutter checkout heads. Then require `GITHUB_ACTIONS=true`
+and `RUNNER_ENVIRONMENT=github-hosted` before running the synchronizer or writing
+receiver evidence. Bind the actual Lua checkout SHA, selected Core SHA, current
+run ID and attempt to the application manifest. Missing, malformed or differing
+context stops the build without a fallback.
+
+Run the selected Core checkout's `tool/interop/sync_ohos_receiver.py` with
+`--sync`, followed by `--check`, using the same explicit `--core-root`,
+`--core-ref` and `--consumer-root ohos/entry/src/main/ets`. This happens before
+OHOS signing-profile preparation, dependency resolution and the HAP build.
+The Core tool writes `interop/shared/core` beneath that consumer root and checks
+the complete source closure against the selected Git object. Sync or check
+failure stops before HAP compilation and before recording successful source
+evidence. Non-OHOS builds do not invoke either operation.
+
+After both operations succeed, require the source manifest's `sourceRevision`
+to equal the selected Core SHA and `CORE-SOURCE.sha256` to match the exact raw
+`CORE-SOURCE-MANIFEST.json` bytes. Retain the complete checked receiver tree,
+including both unchanged provenance files, in `reports/ohos-receiver/core`.
+Keep `sync.log`, `check.log` and `binding.json` in `reports/ohos-receiver`.
+The binding and application manifest's `ohos_receiver` record contain the exact
+Lua/Core/run/attempt context, provenance paths and manifest hash.
+
+`shared_source_synced_and_checked` establishes source consistency only. Retain
+`runtime_integration=not_run` and `device_tests=not_run`. Source presence and a
+successful HAP build do not establish that the compiler traversed these receiver
+modules before the actual import graph is connected. Runtime, device, OS
+identity and grant acceptance require their own integration evidence. This
+source step does not enable OHOS actions. Helper regressions and the real
+synchronization require Actions results for the published Lua commit.
+
 ## Package and failure contracts
 
 ### OHOS release HAP and APP

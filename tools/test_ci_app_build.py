@@ -1,6 +1,7 @@
 """Regression tests for package rejection and non-destructive CI boundaries."""
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -39,6 +40,28 @@ def ohos_app(embedded_hap, *, bundle_name=None, pack_info=None):
         archive.writestr("pack.info", metadata)
         archive.writestr("entry-default-unsigned.hap", embedded_hap)
     return buffer.getvalue()
+
+
+def receiver_source_fixture(root):
+    """Synthetic source bytes stand in for the runner's exact Core tool output."""
+    source = {
+        "index.ets": b"export { Fixture } from './nested/fixture';\n",
+        "nested/fixture.ets": b"export class Fixture {}\r\n",
+    }
+    record = {"schema": 1, "sourceRevision": ci.CORE_COMMIT,
+              "sourcePath": "interop/ohos/receiver/v1", "files": [
+                  {"path": name, "length": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+                  for name, content in sorted(source.items())]}
+    source["CORE-SOURCE-MANIFEST.json"] = json.dumps(
+        record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    source["CORE-SOURCE.sha256"] = (
+        hashlib.sha256(source["CORE-SOURCE-MANIFEST.json"]).hexdigest() + "\n").encode("ascii")
+    destination = root / "ohos/entry/src/main/ets/interop/shared/core"
+    for name, content in source.items():
+        path = destination / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    return source
 
 
 _FLUTTER_DARWIN_X64_DART_URL = (
@@ -630,28 +653,217 @@ class ApplicationPackageTests(unittest.TestCase):
                                 ci.unsigned_ohos_profile()
                 self.assertEqual(path.read_bytes(), before)
 
+    def test_ohos_receiver_requires_hosted_environment_before_commands_or_writes(self):
+        environments = ({}, {"GITHUB_ACTIONS": "true"},
+                        {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"},
+                        {"GITHUB_ACTIONS": "false", "RUNNER_ENVIRONMENT": "github-hosted"})
+        for env in environments:
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(platform="ohos", output=root / "artifact",
+                                          flutter_root=root / "sdk")
+                with (
+                    patch.object(ci, "ROOT", root), patch.dict(os.environ, env, clear=True),
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]),
+                    patch.object(ci, "run") as run,
+                    patch.object(ci, "unsigned_ohos_profile") as profile,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "GitHub-hosted Actions runner"):
+                        ci.build(args, {})
+                run.assert_not_called()
+                profile.assert_not_called()
+                self.assertFalse(args.output.exists())
+                self.assertFalse((root / "ohos").exists())
+
+    def test_ohos_receiver_starts_only_after_core_and_flutter_identity_checks(self):
+        for heads, message in ((["b" * 40], "Core checkout differs"),
+                               ([ci.CORE_COMMIT, "b" * 40], "Flutter checkout differs")):
+            with self.subTest(heads=heads):
+                args = argparse.Namespace(platform="ohos", flutter_root=Path("synthetic-sdk"))
+                with (
+                    patch.object(ci, "git_head", side_effect=heads),
+                    patch.object(ci, "sync_ohos_receiver") as sync,
+                    patch.object(ci, "unsigned_ohos_profile") as profile,
+                    patch.object(ci, "run") as run,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        ci.build(args, {})
+                sync.assert_not_called()
+                profile.assert_not_called()
+                run.assert_not_called()
+
+    def test_ohos_receiver_rejects_stale_source_run_attempt_or_core_context(self):
+        context = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                   "github_run_id": "123", "github_run_attempt": "2"}
+        for field, wrong in (("source_commit", "b" * 40), ("core_commit", "c" * 40),
+                             ("github_run_id", "122"), ("github_run_attempt", "1"),
+                             ("github_run_attempt", 2)):
+            with self.subTest(field=field, wrong=wrong), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(output=root / "artifact")
+                manifest = {**context, field: wrong}
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                            "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}),
+                    patch.object(ci, "git_head", return_value=context["source_commit"]),
+                    patch.object(ci, "run") as run,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "context differs"):
+                        ci.sync_ohos_receiver(args, manifest)
+                run.assert_not_called()
+                self.assertNotIn("ohos_receiver", manifest)
+                self.assertFalse(args.output.exists())
+                self.assertFalse((root / "ohos").exists())
+
+    def test_ohos_receiver_requires_current_run_and_attempt_without_fallback(self):
+        for run_id, attempt in (("", "1"), ("123", ""), ("0", "1"),
+                                ("123", "01"), ("123", "true")):
+            with self.subTest(run_id=run_id, attempt=attempt), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(output=root / "artifact")
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                            "GITHUB_RUN_ID": run_id, "GITHUB_RUN_ATTEMPT": attempt}),
+                    patch.object(ci, "git_head", return_value="a" * 40),
+                    patch.object(ci, "run") as run,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "current Actions run and attempt"):
+                        ci.sync_ohos_receiver(args, {})
+                run.assert_not_called()
+                self.assertFalse(args.output.exists())
+
+    def test_ohos_receiver_sync_or_check_failure_stops_before_hap_and_pass_evidence(self):
+        for failed_mode in ("--sync", "--check"):
+            with self.subTest(mode=failed_mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(platform="ohos", output=root / "artifact",
+                                          flutter_root=root / "sdk")
+                manifest = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                            "github_run_id": "123", "github_run_attempt": "2"}
+                calls = []
+
+                def command(argv, log, **options):
+                    mode = argv[3]
+                    calls.append(mode)
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text("synthetic " + mode + " diagnostic\n", encoding="utf-8")
+                    if mode == failed_mode:
+                        raise RuntimeError("synthetic receiver failure")
+                    receiver_source_fixture(root)
+                    return ""
+
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                            "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}),
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT, "a" * 40]),
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci, "unsigned_ohos_profile") as profile,
+                    patch.object(ci, "run_flutter_build") as build,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "synthetic receiver failure"):
+                        ci.build(args, manifest)
+                self.assertEqual(calls, ["--sync"] if failed_mode == "--sync" else ["--sync", "--check"])
+                profile.assert_not_called()
+                build.assert_not_called()
+                self.assertNotIn("ohos_receiver", manifest)
+                self.assertFalse((args.output / "reports/ohos-receiver/binding.json").exists())
+                self.assertFalse((args.output / "reports/ohos-receiver/core").exists())
+                self.assertIn("synthetic", (args.output / "reports/ohos-receiver"
+                                           / (failed_mode[2:] + ".log")).read_text(encoding="utf-8"))
+
+    def test_ohos_receiver_withholds_evidence_for_wrong_manifest_pin_or_digest(self):
+        for invalid in ("pin", "digest"):
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(output=root / "artifact")
+                manifest = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                            "github_run_id": "123", "github_run_attempt": "2"}
+                receiver_source_fixture(root)
+                source = root / "ohos/entry/src/main/ets/interop/shared/core"
+                if invalid == "pin":
+                    path = source / "CORE-SOURCE-MANIFEST.json"
+                    path.write_bytes(path.read_bytes().replace(ci.CORE_COMMIT.encode("ascii"), b"b" * 40))
+                    (source / "CORE-SOURCE.sha256").write_bytes(
+                        (hashlib.sha256(path.read_bytes()).hexdigest() + "\n").encode("ascii"))
+                else:
+                    (source / "CORE-SOURCE.sha256").write_bytes(b"0" * 64 + b"\n")
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                            "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}),
+                    patch.object(ci, "git_head", return_value="a" * 40),
+                    patch.object(ci, "run", return_value=""),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "differs from its checked Core binding"):
+                        ci.sync_ohos_receiver(args, manifest)
+                self.assertNotIn("ohos_receiver", manifest)
+                self.assertFalse((args.output / "reports/ohos-receiver/binding.json").exists())
+                self.assertFalse((args.output / "reports/ohos-receiver/core").exists())
+
     def test_ohos_build_runs_flutter_hap_then_pinned_sdk_hvigor_assemble_app(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=root / "artifact",
                                       flutter_root=root / "sdk")
-            events = []
+            events, copied = [], {}
+            manifest = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                        "github_run_id": "123", "github_run_attempt": "2", "device_tests": "not_run"}
 
             def command(argv, log, **kwargs):
                 events.append((argv, log, kwargs))
+                if "--sync" in argv:
+                    copied.update(receiver_source_fixture(root))
+                elif "--check" in argv:
+                    self.assertTrue((root / "ohos/entry/src/main/ets/interop/shared/core/index.ets").is_file())
+                    self.assertFalse((args.output / "reports/ohos-receiver/core").exists())
                 return ""
 
             with (
                 patch.object(ci, "ROOT", root),
-                patch.object(ci, "unsigned_ohos_profile") as profile,
-                patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]),
+                patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                        "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}),
+                patch.object(ci, "unsigned_ohos_profile", side_effect=lambda: events.append("profile")) as profile,
+                patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT, "a" * 40]),
                 patch.object(ci, "core_source_binding", return_value=(root, {})),
                 patch.object(ci, "run", side_effect=command),
                 patch.object(ci.payloads, "capture_app", return_value={"native": "fixture"}),
                 patch.object(ci, "collect", side_effect=lambda *unused: events.append("collect")),
             ):
-                ci.build(args, {})
+                ci.build(args, manifest)
             profile.assert_called_once_with()
+            core = root.parent / "qflistudio-core"
+            consumer = root / "ohos/entry/src/main/ets"
+            for index, mode in enumerate(("--sync", "--check")):
+                self.assertEqual(events[index][0], [
+                    sys.executable, "-B", core / "tool/interop/sync_ohos_receiver.py", mode,
+                    "--core-root", core, "--core-ref", ci.CORE_COMMIT, "--consumer-root", consumer])
+                self.assertEqual(events[index][1], args.output / "reports/ohos-receiver" / (mode[2:] + ".log"))
+                self.assertEqual(events[index][2]["cwd"], root)
+            self.assertEqual(events[2], "profile")
+            retained = args.output / "reports/ohos-receiver/core"
+            self.assertEqual({path.relative_to(retained).as_posix(): path.read_bytes()
+                              for path in retained.rglob("*") if path.is_file()}, copied)
+            source = consumer / "interop/shared/core"
+            self.assertEqual({path.relative_to(source).as_posix(): path.read_bytes()
+                              for path in source.rglob("*") if path.is_file()}, copied)
+            binding = json.loads((args.output / "reports/ohos-receiver/binding.json").read_text(encoding="utf-8"))
+            self.assertEqual(binding, manifest["ohos_receiver"])
+            self.assertEqual({key: binding[key] for key in ("source_commit", "core_commit", "github_run_id",
+                                                           "github_run_attempt")},
+                             {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                              "github_run_id": "123", "github_run_attempt": "2"})
+            self.assertEqual(binding["source_manifest_sha256"],
+                             hashlib.sha256(copied["CORE-SOURCE-MANIFEST.json"]).hexdigest())
+            self.assertEqual((args.output / binding["source_manifest"]).read_bytes(),
+                             copied["CORE-SOURCE-MANIFEST.json"])
+            self.assertEqual((args.output / binding["source_digest"]).read_bytes(), copied["CORE-SOURCE.sha256"])
+            self.assertEqual(binding["verification"], "shared_source_synced_and_checked")
+            self.assertEqual(binding["runtime_integration"], "not_run")
+            self.assertEqual(binding["device_tests"], "not_run")
+            self.assertEqual(manifest["device_tests"], "not_run")
             self.assertEqual(events[-1], "collect")
             flutter_calls = [row for row in events if isinstance(row, tuple)
                              and row[0][:3] == [ci.flutter(args), "build", "hap"]]
@@ -671,6 +883,28 @@ class ApplicationPackageTests(unittest.TestCase):
             self.assertEqual(options["env"]["FLUTTER_OHOS_STORAGE_BASE_URL"],
                              ci.FLUTTER_OHOS_STORAGE_BASE_URL)
             self.assertEqual(app_calls[0][0][0:2], ["hvigorw", "assembleApp"])
+
+    def test_non_ohos_build_does_not_synchronize_receiver_source(self):
+        for platform in ("android", "ios", "macos", "linux", "windows", "web"):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(platform=platform, arch="fixture", output=root / "artifact",
+                                          flutter_root=root / "sdk")
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]),
+                    patch.object(ci, "sync_ohos_receiver") as sync,
+                    patch.object(ci, "run", return_value=""),
+                    patch.object(ci, "core_source_binding", return_value=(root, {})),
+                    patch.object(ci.payloads, "capture_app", return_value={}),
+                    patch.object(ci.payloads, "capture_app_native", return_value={}),
+                    patch.object(ci, "collect"),
+                ):
+                    manifest = {}
+                    ci.build(args, manifest)
+                sync.assert_not_called()
+                self.assertNotIn("ohos_receiver", manifest)
+                self.assertFalse((root / "ohos").exists())
 
     def test_macos_build_requires_ad_hoc_embedded_framework_signing(self):
         with tempfile.TemporaryDirectory() as directory:

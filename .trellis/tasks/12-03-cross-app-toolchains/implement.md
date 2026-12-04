@@ -243,6 +243,46 @@ the Lua runtime bridge, owned stage/input or artifact-grant ports. OHOS actions
 remain empty until the integration passes its hosted gates. Actual Next UID,
 harness, uploader and verifier pins remain undelivered. Keep PR #2 draft.
 
+## Hosted OHOS receiver source preparation
+
+The next source chunk adds OHOS-only shared-receiver synchronization in
+`tools/ci_app_build.py` with regressions in `tools/test_ci_app_build.py`.
+After exact Core and Flutter head checks, it requires a GitHub-hosted Actions
+environment and matching Lua/Core/run/attempt manifest context. It invokes the
+selected Core script with `--sync` and then `--check` against
+`ohos/entry/src/main/ets`, before profile preparation and the HAP build.
+Failures stop before source-pass evidence or HAP compilation.
+
+Successful source checking retains the complete `interop/shared/core` tree in
+`reports/ohos-receiver/core`, including the original `CORE-SOURCE-MANIFEST.json`
+and `CORE-SOURCE.sha256` bytes. The source revision and manifest digest must
+match the selected Core binding. Logs and `binding.json` retain the explicit
+Lua SHA, Core SHA, run and attempt alongside the application manifest record.
+
+This is source consistency, not proof of a traversed or compiled receiver graph.
+The chunk adds no receiver import or runtime bridge. Runtime, device, identity,
+stage and grant acceptance remain open. Both runtime integration and device
+tests remain `not_run`; OHOS actions stay empty. The synthetic helper fixtures
+and real synchronization still require hosted execution at the next published
+Lua SHA. Earlier pin-wave runs do not validate this source change. PR #2 stays
+draft while the declared integration and release work remains incomplete.
+
+Root read Next commit `209aaa793e80914ac02382eb03479066d70074e8`,
+`.trellis/tasks/12-02-cross-app-toolchains/research/ohos-grant-revoke-owner-gate-review.md`,
+blob `91f69ac8bcb6b07105dda1caaefd26bdcbe92b3d`. The owner review finds the
+ordinary-app grant/revoke route unsupported; it adopts no weaker semantics or
+new contract. Independent revocation at the original 900000 ms deadline,
+same-epoch restart handling and epoch-loss revoke-before-delete remain required.
+Reject unavailable publication before side effects. A no-op, FD close or file
+deletion cannot replace grant revocation. Core selection
+`97cad7ed134f6f9f3f1dae00a1a4a51586b4a524` remains unchanged and OHOS actions
+remain empty.
+
+Next's root also reconfirmed that accepted UID harness, uploader, attestation and
+verifier implementations remain undelivered, as does the runtime receipt for
+both required emulator profiles with both APKs. The source-check preparation
+above satisfies none of these grant, runtime or publication gates.
+
 ## Ordered work
 
 1. Root records the exact contract and assigns disjoint file ownership. Review
