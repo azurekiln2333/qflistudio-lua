@@ -217,6 +217,15 @@ failures. Valid different package names must echo exactly; later semantic
 errors must follow `accepted`. Keep Next identity and host correlation tests
 with those owners rather than inventing an expected identity in the driver.
 
+Keep A46 fixtures separate by admission stage. Accepted success and later
+semantic cases use `io.write('ran')` without writing the sealed project; a
+project write would correctly trigger post-run snapshot-integrity rejection.
+Preaccept rejection cases retain an entry that creates `side-effect` before
+writing `ran`. Assert that the file remains absent, stdout remains empty and
+the output directory stays empty. Reset the entry before later semantic cases.
+Do not replace the rejection probe merely because the success fixture must
+remain snapshot-stable.
+
 ## Wrong vs Correct
 
 - Wrong: use the embedded FFI's project-root temporary files in a sealed input.
