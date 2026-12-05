@@ -9,6 +9,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') {
+    throw 'The OHOS audit requires a GitHub-hosted Actions runner.'
+}
 $projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 
 function Get-FileEvidence([string]$Path) {
@@ -183,6 +186,7 @@ try {
         projectRoot = $projectRoot; requestedTarget = $Target; requestedPlatform = $Platform
         callerLogPath = $callerLog; callerReportPath = $callerReport; binding = $null; heads = $null
         sourceBefore = $null; sourceAfter = $null; sourceBindingGatePassed = $false
+        ohosSourcePreparation = $null
         build = [ordered]@{ command = $null; executable = $null; flutterSnapshot = $null; exitCode = $null; log = $null }
         inspection = [ordered]@{ command = $null; executable = $null; exitCode = $null; log = $null; report = $null; packageGatePassed = $false }
         artifact = $null; packageGatePassed = $false; deviceGatePassed = $false
@@ -198,6 +202,11 @@ try {
         throw 'Dart target must be an existing file within this product root.'
     }
     $targetRelative = $targetPath.Substring($projectRoot.Length + 1).Replace('\', '/')
+    $python = (Get-Command python -CommandType Application -ErrorAction Stop).Source
+    $sourceOutput = Join-Path $receiptDirectory 'ohos-source'
+    & $python -B (Join-Path $PSScriptRoot 'ci_app_build.py') prepare-ohos-source --output-dir $sourceOutput
+    if ($LASTEXITCODE -ne 0) { throw "OHOS receiver preparation failed; inspect $sourceOutput" }
+    $receipt.ohosSourcePreparation = Get-FileEvidence (Join-Path $sourceOutput 'reports/ohos-receiver/binding.json')
     $before = Get-SourceSnapshot
     $beforePath = Join-Path $receiptDirectory 'source-before.json'
     Write-ReceiptJson $beforePath $before
@@ -252,7 +261,6 @@ try {
     $abis = ($Platform.Split(',') | ForEach-Object {
         if ($_ -eq 'ohos-x64') { 'x86_64' } else { 'arm64-v8a' }
     }) -join ','
-    $python = (Get-Command python -CommandType Application -ErrorAction Stop).Source
     $receipt.inspection.executable = Get-FileEvidence $python
     $inspectionArgs = @((Join-Path $projectRoot 'tools/inspect_lua_hap.py'), $artifact, '--abis', $abis, '--report', $inspectionReport)
     $receipt.inspection.command = Save-Command (Join-Path $receiptDirectory 'inspection-command.json') $python $inspectionArgs

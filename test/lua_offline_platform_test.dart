@@ -182,6 +182,13 @@ void main() {
       fail('$method 分支花括号不配平');
     }
 
+    test('EntryAbility 导入 Core 接收器编译入口', () {
+      expect(
+        source.split('\n').map((line) => line.trim()),
+        contains("import '../interop/shared/core/index';"),
+      );
+    });
+
     test('不再引入 Account Kit 或华为登录通道', () {
       expect(source.contains('@kit.AccountKit'), isFalse);
       expect(source.contains('authentication.'), isFalse);

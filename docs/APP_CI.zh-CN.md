@@ -192,8 +192,9 @@ bridge 缺失必须直接失败。
 
 共享核心目录统一为 `../qflistudio-core`。
 Dart 包名仍为 `qfli_studio_core`。
-Selected core: `8e031313ffc8d531c5a6b4d131f721f35da04c86`.
-The November 28 CORE_REF wave authorizes this immutable pin.
+Selected core: `97cad7ed134f6f9f3f1dae00a1a4a51586b4a524`.
+The user's December 4 continuation authorizes the coordinator's proposal for this exact SHA.
+The November 28 CORE_REF wave selected `8e031313ffc8d531c5a6b4d131f721f35da04c86`; that pin remains historical evidence.
 The previous core-last section 3 selection was `573d1b6eecf1c2b392ad753264a5a09f62f8335e`.
 Baseline app run `44010859843` succeeded at Lua `2edc9b0417775374af2b60d3f22bc34c08bc5c47` with that historical pin.
 Attempted core `476a30acee21dc486ee2849dd8064a7be665e4d5` remains historical evidence.
@@ -203,7 +204,8 @@ Update all active pins together before publication.
 Rerun full app, native and quality acceptance on the new published Lua SHA.
 The baseline success is historical evidence, not acceptance of the new core pin.
 No runtime, per-job, silent or floating fallback is permitted.
-This authorized wave performs the previously deferred final-core bump.
+New exact-head Lua CI for this pin wave remains pending.
+The accepted Core source receipt does not establish Lua OHOS runtime acceptance.
 Flutter-OH 版本为 `3.41.9+ohos-1.0.2`。
 Flutter 提交为 `62357a93d653bf844f730bb1f4b7cc9e2139d14e`。
 Dart 版本为 `3.11.5`。
