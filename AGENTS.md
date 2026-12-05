@@ -133,3 +133,21 @@ immutable core pins and preservation requirements remain in force.
 Before moving an approved temporary worktree, run `git switch --detach` inside
 it, then `git worktree move` to `E:\MyNewProjects\Temp\ARecyclerBin\` and remove
 its merged branch refs. Preserve all files for the user to empty the recycler.
+
+## w9X coordination policy (December 6, 2026)
+
+This section applies to the w9X main coordinator and the four existing execution Pi.
+It does not authorize new scope, new agents or new panes.
+
+- No local builds or tests of any kind, no analysis, no lint, no dependency install
+  or restore, no packaging, no emulators and no compilation.
+- Validation runs only in GitHub Actions. Read results through `gh`.
+- All temporary files and worktrees stay under `E:/MyNewProjects/Temp` only.
+- Preserve the current scope. No new code authorization, no new agents, no new panes.
+- Execution models are exactly `w9X:p2=newapi/gpt-6.1-sol` and
+  `w9X:p3,w9X:p4,w9X:p5=newapi/deepseek-v4.1-flash`. All four use thinking `max`.
+  The watchdog is separate.
+- The coordinator selected `gpt-6.1-sol` with thinking `high` and fast mode.
+- Operational retry ceiling is 100 attempts. Inspect the outcome before
+  resubmitting a mutation.
+- Never recursively rebroadcast.
