@@ -219,7 +219,7 @@ package, capture or inspection failures. A successful retry still runs every
 ABI/export/alignment/intermediate/package check. No alternate dependency source,
 version change or ignored final failure is permitted.
 
-Flutter setup may retry only its initial flutter config --no-analytics
+Flutter setup may retry its initial flutter config --no-analytics
 <ohos-flag> command, once after 60 seconds, on macOS x86_64. The first
 reports/flutter-config.log must show the pinned Darwin x64 SDK URL under engine
 4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106, curl 6 DNS failures for that URL's
@@ -232,6 +232,21 @@ disk-space, compiler, storage or configuration errors. Do not retry any build,
 package, dependency or quality command, or switch endpoints, SDKs, cores or
 runners. Suppress the recoverable first failure annotation and preserve the
 terminal command failure annotation.
+
+The iOS ARM64 target may also retry `flutter precache --ios` once after
+60 seconds for the observed pinned `sky_engine.zip` DNS failure. Require the
+exact download-failure URL under OHOS engine
+`4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106` and the matching host's
+`SocketException: Failed host lookup` diagnostic with Darwin errno 8. Both
+complete diagnostic lines must occur exactly once. Reject additional or mixed
+failure diagnostics, changed URLs, engines or hosts, and other platform/target
+pairs. Normal download progress, including Gradle Wrapper, is not an error.
+Keep the identical command, environment and pinned endpoints for both attempts.
+Retain `reports/flutter-precache.log`, `reports/flutter-precache-attempt-2.log`
+and `flutter.precache_attempts` with their actual statuses. Annotate and
+propagate an unmatched failure or exhausted retry. No other setup command gains
+a retry. This bounded recovery follows iOS job `145180506946` in Apps run
+`47372975654`, attempt 1; it changes no package or acceptance gate.
 
 Stage all outputs outside packages/, then publish them together after success.
 Failed finalization removes this attempt's packages and clears success markers.

@@ -84,6 +84,31 @@ _FLUTTER_DARWIN_X64_DART_URL = (
     "flutter_infra_release/flutter/"
     "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106/dart-sdk-darwin-x64.zip"
 )
+_FLUTTER_IOS_SKY_ENGINE_URL = (
+    "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com/"
+    "flutter_infra_release/flutter/"
+    "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106/sky_engine.zip"
+)
+
+
+def _flutter_ios_precache_dns_failure(url=_FLUTTER_IOS_SKY_ENGINE_URL,
+                                      host="flutter-ohos.obs.cn-south-1.myhuaweicloud.com",
+                                      extra=""):
+    return (
+        "Flutter assets will be downloaded from https://storage.googleapis.com. "
+        "Make sure you trust this source!\n"
+        "Downloading Material fonts...                     405ms\n"
+        "Downloading Gradle Wrapper...                      13ms\n"
+        "Downloading ios tools...                           8.0s\n"
+        "Downloading ios-profile tools...                   5.8s\n"
+        "Downloading ios-release tools...                  10.3s\n"
+        "Downloading package sky_engine...               1,222ms\n"
+        "Downloading package sky_engine...                  14ms\n"
+        f"Failed to download {url}. Ensure you have network connectivity and then try again.\n"
+        f"SocketException: Failed host lookup: '{host}' "
+        "(OS Error: nodename nor servname provided, or not known, errno = 8)\n"
+        + extra
+    )
 
 
 def _flutter_dart_dns_failure(url=_FLUTTER_DARWIN_X64_DART_URL, code=6,
@@ -529,6 +554,241 @@ class ApplicationPackageTests(unittest.TestCase):
             annotate.assert_called_once()
             self.assertEqual(annotate.call_args.args[:2], (calls[0], 124))
             self.assertEqual(manifest["flutter"]["bootstrap_attempts"][0]["status"], "failed")
+
+    def test_flutter_setup_recovers_ios_precache_without_changing_pinned_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = argparse.Namespace(platform="ios", arch="arm64",
+                                      flutter_root=root / "sdk", output=root / "artifact")
+            sdk = args.flutter_root
+            (sdk / ".git").mkdir(parents=True)
+            (sdk / "bin/internal").mkdir(parents=True)
+            for name, value in (("engine.version", "42d3d75a56efe1a2e9902f52dc8006099c45d937"),
+                                ("engine.ohos.version", "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106"),
+                                ("engine.ohos.har.version", "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106")):
+                (sdk / "bin/internal" / name).write_text(value, encoding="utf-8")
+            (sdk / "packages/flutter_tools").mkdir(parents=True)
+            lock = "packages:\n" + "".join(
+                f"  {package}:\n    description:\n      resolved-ref: {ci.TOOLING_COMMIT}\n"
+                for package in ("code_assets", "hooks_runner"))
+            (sdk / "packages/flutter_tools/pubspec.lock").write_text(lock, encoding="utf-8")
+            reports = args.output / "reports"
+            reports.mkdir(parents=True)
+            manifest = {"flutter": {}}
+            env = {"CI": "true", "FLUTTER_STORAGE_BASE_URL": "https://storage.googleapis.com",
+                   "FLUTTER_OHOS_STORAGE_BASE_URL": "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com",
+                   "fixture": "unchanged"}
+            original_env = env.copy()
+            version = {"frameworkRevision": "62357a93d653bf844f730bb1f4b7cc9e2139d14e",
+                       "frameworkVersion": "3.41.9+ohos-1.0.2", "dartSdkVersion": "3.11.5"}
+            calls, precache_logs = [], []
+
+            def command(argv, log, **options):
+                calls.append(argv)
+                self.assertIs(options["env"], env)
+                output = "Flutter config complete\n"
+                if argv[1:] == ["--version", "--machine"]:
+                    output = json.dumps(version)
+                elif argv[1:] == ["precache", "--ios"]:
+                    precache_logs.append(log)
+                    self.assertFalse(options["annotate_failure"])
+                    output = (_flutter_ios_precache_dns_failure() if len(precache_logs) == 1
+                              else "Flutter precache complete\n")
+                else:
+                    self.assertIn(argv[1:], (["config", "--no-analytics", "--no-enable-ohos"],
+                                            ["config", "--list"]))
+                log.write_text("Command: " + repr(list(map(str, argv))) + "\n\n" + output,
+                               encoding="utf-8")
+                if argv[1:] == ["precache", "--ios"] and len(precache_logs) == 1:
+                    raise RuntimeError("Command failed (1); see flutter-precache.log")
+                return output
+
+            with (
+                patch.object(ci, "checkout_flutter_release") as checkout,
+                patch.object(ci, "publish_environment"),
+                patch.object(ci, "environment", return_value=env),
+                patch.object(ci, "run", side_effect=command),
+                patch.object(ci.time, "sleep") as sleep,
+                patch.object(ci, "annotate_command_failure") as annotate,
+            ):
+                ci.setup_flutter(args, manifest)
+
+            checkout.assert_called_once_with(sdk, reports)
+            self.assertEqual(calls, [
+                [ci.flutter(args), "config", "--no-analytics", "--no-enable-ohos"],
+                [ci.flutter(args), "--version", "--machine"],
+                [ci.flutter(args), "config", "--list"],
+                [ci.flutter(args), "precache", "--ios"],
+                [ci.flutter(args), "precache", "--ios"],
+            ])
+            self.assertEqual(env, original_env)
+            self.assertEqual(ci.FLUTTER_COMMIT, version["frameworkRevision"])
+            self.assertEqual(ci.CORE_COMMIT, "97cad7ed134f6f9f3f1dae00a1a4a51586b4a524")
+            self.assertEqual(ci.TOOLING_COMMIT, "9d2eaf45940e5042637b3387b18292ed39223a4a")
+            self.assertEqual(manifest["flutter"]["version"], version)
+            self.assertTrue(manifest["flutter"]["tooling_overrides_verified_in_lock"])
+            self.assertEqual([row["status"] for row in manifest["flutter"]["bootstrap_attempts"]],
+                             ["passed"])
+            self.assertEqual([log.name for log in precache_logs],
+                             ["flutter-precache.log", "flutter-precache-attempt-2.log"])
+            self.assertEqual(manifest["flutter"]["precache_attempts"], [
+                {"attempt": 1, "log": "reports/flutter-precache.log", "status": "failed",
+                 "retry_reason": "pinned_ios_sky_engine_socket_dns", "retry_delay_seconds": 60},
+                {"attempt": 2, "log": "reports/flutter-precache-attempt-2.log", "status": "passed"},
+            ])
+            self.assertIn(_FLUTTER_IOS_SKY_ENGINE_URL, precache_logs[0].read_text(encoding="utf-8"))
+            self.assertIn("Flutter precache complete", precache_logs[1].read_text(encoding="utf-8"))
+            sleep.assert_called_once_with(60)
+            annotate.assert_not_called()
+
+    def test_ios_precache_retry_exhaustion_propagates_terminal_failure_and_log(self):
+        for terminal_output in (_flutter_ios_precache_dns_failure(),
+                                "TLS certificate verification failed\n"):
+            with self.subTest(output=terminal_output), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                args = argparse.Namespace(platform="ios", arch="arm64", flutter_root=root / "sdk")
+                reports = root / "reports"
+                env, manifest, calls = {"CI": "true"}, {"flutter": {}}, []
+                terminal_error = RuntimeError("Command failed (7); see flutter-precache-attempt-2.log")
+
+                def command(argv, log, **options):
+                    calls.append(log)
+                    self.assertEqual(argv, [ci.flutter(args), "precache", "--ios"])
+                    self.assertIs(options["env"], env)
+                    self.assertFalse(options["annotate_failure"])
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text(_flutter_ios_precache_dns_failure() if len(calls) == 1
+                                   else terminal_output, encoding="utf-8")
+                    if len(calls) == 1:
+                        raise RuntimeError("Command failed (1); see flutter-precache.log")
+                    raise terminal_error
+
+                with (
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci.time, "sleep") as sleep,
+                    patch.object(ci, "annotate_command_failure") as annotate,
+                ):
+                    with self.assertRaises(RuntimeError) as failure:
+                        ci.run_flutter_precache(args, manifest, reports, env)
+
+                self.assertIs(failure.exception, terminal_error)
+                self.assertEqual([log.name for log in calls],
+                                 ["flutter-precache.log", "flutter-precache-attempt-2.log"])
+                self.assertTrue(all(log.is_file() for log in calls))
+                self.assertEqual(calls[0].read_text(encoding="utf-8"), _flutter_ios_precache_dns_failure())
+                attempts = manifest["flutter"]["precache_attempts"]
+                self.assertEqual([row["status"] for row in attempts], ["failed", "failed"])
+                self.assertNotIn("retry_reason", attempts[1])
+                sleep.assert_called_once_with(60)
+                annotate.assert_called_once_with(calls[1], 7, terminal_output)
+
+    def test_ios_precache_does_not_retry_mixed_or_unmatched_failures(self):
+        observed = _flutter_ios_precache_dns_failure()
+        cases = [
+            ("wrong host", _flutter_ios_precache_dns_failure(
+                url=_FLUTTER_IOS_SKY_ENGINE_URL.replace(
+                    "flutter-ohos.obs.cn-south-1.myhuaweicloud.com", "example.invalid"),
+                host="example.invalid")),
+            ("wrong engine", _flutter_ios_precache_dns_failure(
+                url=_FLUTTER_IOS_SKY_ENGINE_URL.replace(
+                    "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106", "0" * 40))),
+            ("wrong artifact", _flutter_ios_precache_dns_failure(
+                url=_FLUTTER_IOS_SKY_ENGINE_URL.replace("sky_engine.zip", "other.zip"))),
+            ("URL suffix", _flutter_ios_precache_dns_failure(
+                url=_FLUTTER_IOS_SKY_ENGINE_URL + "?fallback=1")),
+            ("missing download failure", "\n".join(
+                line for line in observed.splitlines() if not line.startswith("Failed to download"))),
+            ("missing socket failure", "\n".join(
+                line for line in observed.splitlines() if not line.startswith("SocketException"))),
+            ("wrong DNS diagnostic", observed.replace("errno = 8", "errno = 7")),
+            ("duplicate failure", observed + observed),
+        ]
+        cases.extend(("mixed " + diagnostic, _flutter_ios_precache_dns_failure(extra=diagnostic + "\n"))
+                     for diagnostic in (
+                         "TLS certificate verification failed", "SSL handshake failure",
+                         "SHA256 checksum mismatch", "MD5 hash mismatch", "integrity violation",
+                         "No space left on device", "disk quota exceeded", "storage unavailable",
+                         "compiler error: deterministic failure", "Gradle build failed",
+                         "Operation timed out", "HTTP 429", "Configuration error",
+                         "SocketException: connection reset by peer",
+                         "HandshakeException: certificate verification",
+                         "Permission denied", "Failed to download https://example.invalid/other.zip",
+                     ))
+        for label, output in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                args = argparse.Namespace(platform="ios", arch="arm64", flutter_root=root / "sdk")
+                reports, manifest, calls = root / "reports", {"flutter": {}}, []
+
+                def command(argv, log, **options):
+                    calls.append(log)
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text(output, encoding="utf-8")
+                    raise RuntimeError("Command failed (1)")
+
+                with (
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci.time, "sleep") as sleep,
+                    patch.object(ci, "annotate_command_failure") as annotate,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "Command failed"):
+                        ci.run_flutter_precache(args, manifest, reports, {"CI": "true"})
+
+                self.assertEqual([log.name for log in calls], ["flutter-precache.log"])
+                sleep.assert_not_called()
+                annotate.assert_called_once_with(calls[0], 1, output)
+                self.assertEqual(manifest["flutter"]["precache_attempts"], [
+                    {"attempt": 1, "log": "reports/flutter-precache.log", "status": "failed"},
+                ])
+
+    def test_ios_precache_timeout_and_process_errors_never_retry_dns_output(self):
+        for error in (subprocess.TimeoutExpired(["flutter", "precache", "--ios"], 3600),
+                      PermissionError("Cannot execute Flutter")):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                args = argparse.Namespace(platform="ios", arch="arm64", flutter_root=root / "sdk")
+                manifest, calls = {"flutter": {}}, []
+
+                def command(argv, log, **options):
+                    calls.append(log)
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text(_flutter_ios_precache_dns_failure(), encoding="utf-8")
+                    raise error
+
+                with (
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci.time, "sleep") as sleep,
+                    patch.object(ci, "annotate_command_failure") as annotate,
+                ):
+                    with self.assertRaises(type(error)) as failure:
+                        ci.run_flutter_precache(args, manifest, root / "reports", {})
+
+                self.assertIs(failure.exception, error)
+                self.assertEqual(len(calls), 1)
+                sleep.assert_not_called()
+                code = 124 if isinstance(error, subprocess.TimeoutExpired) else 1
+                annotate.assert_called_once_with(calls[0], code, _flutter_ios_precache_dns_failure())
+                self.assertEqual(manifest["flutter"]["precache_attempts"][0]["status"], "failed")
+
+    def test_precache_keeps_single_command_behavior_outside_ios_arm64(self):
+        for platform, arch in (("macos", "x86_64"), ("android", "universal"),
+                               ("ohos", "arm64-v8a"), ("linux", "x64"),
+                               ("windows", "x64"), ("web", "web"), ("ios", "x86_64")):
+            with self.subTest(platform=platform, arch=arch):
+                args = argparse.Namespace(platform=platform, arch=arch, flutter_root=Path("sdk"))
+                reports, manifest, env = Path("reports"), {"flutter": {}}, {"CI": "true"}
+                self.assertFalse(ci.retryable_ios_precache_dns(
+                    _flutter_ios_precache_dns_failure(), platform, arch))
+                with (
+                    patch.object(ci, "run", side_effect=RuntimeError("Command failed (1)")) as run,
+                    patch.object(ci.time, "sleep") as sleep,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "Command failed"):
+                        ci.run_flutter_precache(args, manifest, reports, env)
+                run.assert_called_once_with([ci.flutter(args), "precache", "--" + platform],
+                                            reports / "flutter-precache.log", env=env)
+                sleep.assert_not_called()
+                self.assertEqual(manifest, {"flutter": {}})
 
     def test_sdk_fetch_preserves_release_tag_for_git_version_discovery(self):
         with tempfile.TemporaryDirectory() as directory:

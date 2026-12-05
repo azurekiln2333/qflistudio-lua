@@ -35,6 +35,7 @@ ENGINE_COMMIT = "42d3d75a56efe1a2e9902f52dc8006099c45d937"
 OHOS_ENGINE_COMMIT = "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106"
 FLUTTER_OHOS_STORAGE_BASE_URL = "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com"
 FLUTTER_BOOTSTRAP_RETRY_DELAY_SECONDS = 60
+FLUTTER_PRECACHE_RETRY_DELAY_SECONDS = 60
 OHOS_SDK_RELEASE = "26.0.0.821"
 OHOS_SDK_SHA256 = "0cbdf7ac5c1be1e42694d448ffaee0c0be0ba9a948197e2bc5b61ca5bdc481f2"
 OHOS_PARTS = {
@@ -338,6 +339,71 @@ def run_flutter_bootstrap_config(args, manifest, reports, env, ohos_flag):
         return result
 
 
+def retryable_ios_precache_dns(output, platform, arch):
+    """Match only the observed iOS sky_engine download's pinned DNS failure."""
+    if platform != "ios" or arch != "arm64":
+        return False
+    host = "flutter-ohos.obs.cn-south-1.myhuaweicloud.com"
+    url = (f"{FLUTTER_OHOS_STORAGE_BASE_URL}/flutter_infra_release/flutter/"
+           f"{OHOS_ENGINE_COMMIT}/sky_engine.zip")
+    download_failure = (f"Failed to download {url}. Ensure you have network connectivity "
+                        "and then try again.")
+    dns_failure = (f"SocketException: Failed host lookup: '{host}' "
+                   "(OS Error: nodename nor servname provided, or not known, errno = 8)")
+    lines = [line.strip() for line in output.splitlines()]
+    if lines.count(download_failure) != 1 or lines.count(dns_failure) != 1:
+        return False
+    # Remove only the complete observed failure pair. Other diagnostics must
+    # still reject recovery, including a second download or socket failure.
+    diagnostics = "\n".join(line for line in lines
+                            if line not in (download_failure, dns_failure))
+    disallowed = re.compile(
+        r"(?i)(?:\b(?:tls|ssl|certificate|integrity|checksum|sha-?256|md5|hash|"
+        r"compiler|compilation|xcodebuild|hvigor|[a-z]*exception|error|failed|failure|fatal|"
+        r"mismatch|corrupt|invalid|timeout|timed\s+out|denied|refused)\b|"
+        r"\b(?:no space left|disk full|out of space|insufficient space|not enough space|"
+        r"disk quota exceeded|segmentation fault)\b|\bHTTP\s+[45]\d\d\b|"
+        r"\b(?:disk|storage)\b[^\r\n]{0,120}\b(?:full|exhausted|quota|unavailable)\b|"
+        r"\b(?:full|exhausted|quota|unavailable)\b[^\r\n]{0,120}\b(?:disk|storage)\b)"
+    )
+    return not disallowed.search(diagnostics)
+
+
+def run_flutter_precache(args, manifest, reports, env):
+    """Retry once for the pinned iOS sky_engine DNS outage only."""
+    argv = [flutter(args), "precache", "--" + args.platform]
+    if args.platform != "ios" or args.arch != "arm64":
+        return run(argv, reports / "flutter-precache.log", env=env)
+    attempts = manifest["flutter"].setdefault("precache_attempts", [])
+    for attempt in (1, 2):
+        log = reports / ("flutter-precache.log" if attempt == 1 else
+                         f"flutter-precache-attempt-{attempt}.log")
+        evidence = {"attempt": attempt, "log": f"reports/{log.name}", "status": "started"}
+        attempts.append(evidence)
+        try:
+            result = run(argv, log, env=env, annotate_failure=False)
+        except Exception as error:
+            evidence["status"] = "failed"
+            output = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+            if (attempt == 1 and isinstance(error, RuntimeError) and
+                    retryable_ios_precache_dns(output, args.platform, args.arch)):
+                evidence.update(retry_reason="pinned_ios_sky_engine_socket_dns",
+                                retry_delay_seconds=FLUTTER_PRECACHE_RETRY_DELAY_SECONDS)
+                print("Pinned iOS sky_engine DNS lookup failed; retrying Flutter precache "
+                      f"once in {FLUTTER_PRECACHE_RETRY_DELAY_SECONDS}s.", flush=True)
+                time.sleep(FLUTTER_PRECACHE_RETRY_DELAY_SECONDS)
+                continue
+            code = 124 if isinstance(error, subprocess.TimeoutExpired) else 1
+            if isinstance(error, RuntimeError):
+                match = re.search(r"Command failed \((\d+)\)", str(error))
+                if match:
+                    code = int(match.group(1))
+            annotate_command_failure(log, code, output)
+            raise
+        evidence["status"] = "passed"
+        return result
+
+
 def setup_flutter(args, manifest):
     sdk = args.flutter_root
     reports = args.output / "reports"
@@ -374,7 +440,7 @@ def setup_flutter(args, manifest):
     if flag:
         run([flutter(args), "config", flag], reports / "flutter-platform-config.log", env=sdk_env)
     run([flutter(args), "config", "--list"], reports / "flutter-effective-config.log", env=sdk_env)
-    run([flutter(args), "precache", "--" + args.platform], reports / "flutter-precache.log", env=sdk_env)
+    run_flutter_precache(args, manifest, reports, sdk_env)
     resolved_locks = []
     for source in (sdk / "pubspec.lock", sdk / "packages/flutter_tools/pubspec.lock"):
         if source.exists():
