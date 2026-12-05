@@ -418,3 +418,102 @@ and artifact-grant operations have an executable route and hosted evidence.
 
 No local commands execute these checks. Cloud evidence remains pending until the
 exact published candidate runs finish. Root owns the only final acceptance claim.
+
+## December 6 exact-head hosted checkpoint at 21c1d9e
+
+Queried 2026-12-06T03:05:01+08:00 through the job and step API. Local and remote
+branch heads both read
+`21c1d9e5af6e1d51cdb0a546978dc4a03c1fab61`. `main` still reads
+`b708c83949ab552039a06a1335d512c4b2249162`. PR #2 is open and draft, head
+equals this SHA, base equals `main`. Working tree retains one untracked path,
+`icon/`, which is preserved as untracked and not listed in `.gitignore`. This
+checkout is not clean.
+
+All three PR workflows are attempt 1 on the exact head. No rerun is recorded.
+
+- Source quality `47510095057`, attempt 1, success, completed
+  2026-12-05T10:48:02Z. Source job `145643156641`, Linux
+  `145643156400`, Windows `145643156615` and acceptance `145646554141`
+  all succeeded. Both helper modes, the Trellis closure, controlled Chinese
+  and workflow lint passed. Linux ran CTest-backed runtime steps 9 and 15-18.
+  Windows skipped Chrome and authored-content steps 17 and 18.
+- Native libraries `47510095069`, attempt 1, success, completed
+  2026-12-05T11:12:46Z. Nine producers succeeded: iOS
+  `145643156003`, windows `145643156185`, linux `145643156213`,
+  Android x86_64 `145643156231`, Android arm64-v8a `145643156239`,
+  macos/x86_64 `145643156285`, OHOS `145643156300`, Android
+  armeabi-v7a `145643156317` and macos/arm64 `145643156344`. Downloaded-native
+  verifier `145653138198` step 5 passed against the real bytes.
+- Full applications `47510095102`, attempt 1, success, completed
+  2026-12-05T11:19:15Z. All eight producers succeeded: App linux
+  `145643156084`, macos/x86_64 `145643156224`, ios/arm64 `145643156264`,
+  ohos/arm64-v8a `145643156268`, macos/arm64 `145643156270`,
+  windows/x86_64 `145643156297`, web/browser `145643156307` and android/universal
+  `145643156342`. Downloaded-application verifier `145654665897` step 5 passed.
+
+Cross-app producer and verifier facts for this SHA:
+
+- Linux driver job `145643156084` step 16, `Test the hosted Lua protocol driver
+  against this Linux product runtime`, succeeded. This is hosted protocol
+  execution against the Linux product runtime.
+- Android extension job `145643156342` step 15 package build succeeded and step
+  17, `Build and inspect the universal Lua extension from this Android product`,
+  succeeded. Steps 19-22 uploaded objects, intermediates and packages, then
+  finalized checksums. Step 16 was skipped; step 18 retained the non-promotable
+  validation record. The result is unsigned and non-promotable.
+- OHOS job `145643156268` steps 9-11 provisioned Java, the profile parser and the
+  API26 command-line SDK, and step 15 completed the release HAP/APP build. That
+  same step 15 runs `sync_ohos_receiver` first (`tools/ci_app_build.py:891`), so
+  receiver source sync/check ran at the selected Core pin under copy-only
+  consistency. Step 21 finalized checksums. No OHOS runtime host, device run or
+  grant was exercised.
+
+Scope of this checkpoint: it supersedes the Android failure recorded at
+`b881631` and is current PR-head success only. The two intervening commits are
+`72ec755`, a documentation checkpoint, and `21c1d9e`, the pinned iOS precache
+DNS retry. Neither changes package or acceptance gates.
+
+Still pending, unchanged by this checkpoint:
+
+- Next UID harness, uploader, attestation and verifier pins. Real installed
+  Next-UID execution in both emulator profiles is absent.
+- OHOS authenticated ingress, readiness, typed timeout, cancellation
+  acknowledgement, grant expiry and every device test. OHOS actions remain
+  empty.
+- Promotion and final-main acceptance. No candidate/gate/promotion workflow or
+  release selector is enabled, and the SHA is verified only on the PR branch.
+  `main` retains its 2026-12-02 receipts and is not revalidated here.
+- Lua runtime binding to the shared receiver plus the owned stage, input-release
+  and artifact-grant ports.
+
+Task status stays in progress. PR #2 stays draft. Every earlier receipt keeps
+its original source, run and job identifiers.
+
+## December 6 addendum: corrections to the 21c1d9e checkpoint
+
+The claims above were corrected in place. These three points substantiate the
+corresponding claims there.
+
+1. The `icon/` ignore claim is wrong. `.gitignore` has no `icon` pattern in
+   either the committed blob or the worktree; `git grep -F icon HEAD -- .gitignore`
+   exits 1, and worktree line 138 is empty (0 bytes). This host emits the same
+   `.gitignore:138` line for the nonexistent control path `zzz_nothing/`, so the
+   `git check-ignore -v` output is not usable here as evidence. `git status
+   --porcelain --ignored=matching` prints `?? icon/`, not `!! icon/`, which proves
+   no ignore rule matches. `icon/QFLIScript.png` is untracked and unignored, and
+   `git ls-files --others --exclude-from=.git/info/exclude --directory` lists it.
+   It stays preserved and must not be committed or deleted.
+2. The receiver sync/check wording is now direct log evidence, not inference.
+   Bounded job log `145643156268` shows `--sync` followed by `--check` against
+   `--core-ref 97cad7ed…` before `flutter pub get`. The `--sync` call printed
+   `receiver source synchronized` and the `--check` call printed
+   `receiver source matches`.
+3. The OHOS compilation claim is direct log evidence. The same job log shows
+   `hvigorw assembleApp --mode project` with `product=default` and
+   `buildMode=release`, `Finished :entry:default@CompileArkTS`, and
+   `BUILD SUCCESSFUL in 1 min 52 s 609 ms`. This is hosted ArkTS compilation of
+   the imported receiver graph. It is not runtime, device or grant evidence.
+
+Unchanged by this addendum: all three workflow and job identifiers, both
+verifier step results, the Linux driver and Android extension outcomes, and
+every pending item. The remaining acceptance boundaries stay pending.
