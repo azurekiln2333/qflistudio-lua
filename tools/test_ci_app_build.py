@@ -1,6 +1,7 @@
 """Regression tests for package rejection and non-destructive CI boundaries."""
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -15,15 +16,30 @@ from unittest.mock import patch
 import zipfile
 
 import ci_app_build as ci
+from ci_toolchain_package import canonical_json, capability_document
+from inspect_lua_hap import OHOS_CAPABILITIES_MEMBER
 
 
-def ohos_hap(*, bundle_name=ci.OHOS_BUNDLE_NAME, pack_info=None, payload=b"verified flutter payload"):
+_SOURCE_CAPABILITIES = object()
+
+
+def ohos_capability_bytes():
+    source = Path(__file__).resolve().parents[1] / "toolchain/capabilities.json"
+    return canonical_json(capability_document(source.read_bytes()))
+
+
+def ohos_hap(*, bundle_name=ci.OHOS_BUNDLE_NAME, pack_info=None,
+             payload=b"verified flutter payload", capabilities=_SOURCE_CAPABILITIES):
+    if capabilities is _SOURCE_CAPABILITIES:
+        capabilities = ohos_capability_bytes()
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("module.json", json.dumps({"app": {"bundleName": bundle_name}}))
         archive.writestr("pack.info", json.dumps(pack_info or {"summary": {"app": {
             "bundleName": bundle_name}}}))
         archive.writestr("entry/resources/payload.bin", payload)
+        if capabilities is not None:
+            archive.writestr(OHOS_CAPABILITIES_MEMBER, capabilities)
     return buffer.getvalue()
 
 
@@ -41,11 +57,58 @@ def ohos_app(embedded_hap, *, bundle_name=None, pack_info=None):
     return buffer.getvalue()
 
 
+def receiver_source_fixture(root):
+    """Synthetic source bytes stand in for the runner's exact Core tool output."""
+    source = {
+        "index.ets": b"export { Fixture } from './nested/fixture';\n",
+        "nested/fixture.ets": b"export class Fixture {}\r\n",
+    }
+    record = {"schema": 1, "sourceRevision": ci.CORE_COMMIT,
+              "sourcePath": "interop/ohos/receiver/v1", "files": [
+                  {"path": name, "length": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+                  for name, content in sorted(source.items())]}
+    source["CORE-SOURCE-MANIFEST.json"] = json.dumps(
+        record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    source["CORE-SOURCE.sha256"] = (
+        hashlib.sha256(source["CORE-SOURCE-MANIFEST.json"]).hexdigest() + "\n").encode("ascii")
+    destination = root / "ohos/entry/src/main/ets/interop/shared/core"
+    for name, content in source.items():
+        path = destination / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    return source
+
+
 _FLUTTER_DARWIN_X64_DART_URL = (
     "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com/"
     "flutter_infra_release/flutter/"
     "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106/dart-sdk-darwin-x64.zip"
 )
+_FLUTTER_IOS_SKY_ENGINE_URL = (
+    "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com/"
+    "flutter_infra_release/flutter/"
+    "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106/sky_engine.zip"
+)
+
+
+def _flutter_ios_precache_dns_failure(url=_FLUTTER_IOS_SKY_ENGINE_URL,
+                                      host="flutter-ohos.obs.cn-south-1.myhuaweicloud.com",
+                                      extra=""):
+    return (
+        "Flutter assets will be downloaded from https://storage.googleapis.com. "
+        "Make sure you trust this source!\n"
+        "Downloading Material fonts...                     405ms\n"
+        "Downloading Gradle Wrapper...                      13ms\n"
+        "Downloading ios tools...                           8.0s\n"
+        "Downloading ios-profile tools...                   5.8s\n"
+        "Downloading ios-release tools...                  10.3s\n"
+        "Downloading package sky_engine...               1,222ms\n"
+        "Downloading package sky_engine...                  14ms\n"
+        f"Failed to download {url}. Ensure you have network connectivity and then try again.\n"
+        f"SocketException: Failed host lookup: '{host}' "
+        "(OS Error: nodename nor servname provided, or not known, errno = 8)\n"
+        + extra
+    )
 
 
 def _flutter_dart_dns_failure(url=_FLUTTER_DARWIN_X64_DART_URL, code=6,
@@ -99,7 +162,7 @@ class ApplicationPackageTests(unittest.TestCase):
         self.assertIn("pkg-config --atleast-version=0.18.4 libsecret-1", step)
 
     def test_approved_core_pin_is_exact_in_workflow_helper_and_spec(self):
-        expected = "8e031313ffc8d531c5a6b4d131f721f35da04c86"
+        expected = "97cad7ed134f6f9f3f1dae00a1a4a51586b4a524"
         self.assertEqual(ci.CORE_COMMIT, expected)
         workflow = (ci.ROOT / ".github/workflows/apps.yml").read_text(encoding="utf-8")
         checkout = workflow.split("repository: azurekiln2333/qflistudio-core\n", 1)[1]
@@ -492,6 +555,241 @@ class ApplicationPackageTests(unittest.TestCase):
             self.assertEqual(annotate.call_args.args[:2], (calls[0], 124))
             self.assertEqual(manifest["flutter"]["bootstrap_attempts"][0]["status"], "failed")
 
+    def test_flutter_setup_recovers_ios_precache_without_changing_pinned_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = argparse.Namespace(platform="ios", arch="arm64",
+                                      flutter_root=root / "sdk", output=root / "artifact")
+            sdk = args.flutter_root
+            (sdk / ".git").mkdir(parents=True)
+            (sdk / "bin/internal").mkdir(parents=True)
+            for name, value in (("engine.version", "42d3d75a56efe1a2e9902f52dc8006099c45d937"),
+                                ("engine.ohos.version", "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106"),
+                                ("engine.ohos.har.version", "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106")):
+                (sdk / "bin/internal" / name).write_text(value, encoding="utf-8")
+            (sdk / "packages/flutter_tools").mkdir(parents=True)
+            lock = "packages:\n" + "".join(
+                f"  {package}:\n    description:\n      resolved-ref: {ci.TOOLING_COMMIT}\n"
+                for package in ("code_assets", "hooks_runner"))
+            (sdk / "packages/flutter_tools/pubspec.lock").write_text(lock, encoding="utf-8")
+            reports = args.output / "reports"
+            reports.mkdir(parents=True)
+            manifest = {"flutter": {}}
+            env = {"CI": "true", "FLUTTER_STORAGE_BASE_URL": "https://storage.googleapis.com",
+                   "FLUTTER_OHOS_STORAGE_BASE_URL": "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com",
+                   "fixture": "unchanged"}
+            original_env = env.copy()
+            version = {"frameworkRevision": "62357a93d653bf844f730bb1f4b7cc9e2139d14e",
+                       "frameworkVersion": "3.41.9+ohos-1.0.2", "dartSdkVersion": "3.11.5"}
+            calls, precache_logs = [], []
+
+            def command(argv, log, **options):
+                calls.append(argv)
+                self.assertIs(options["env"], env)
+                output = "Flutter config complete\n"
+                if argv[1:] == ["--version", "--machine"]:
+                    output = json.dumps(version)
+                elif argv[1:] == ["precache", "--ios"]:
+                    precache_logs.append(log)
+                    self.assertFalse(options["annotate_failure"])
+                    output = (_flutter_ios_precache_dns_failure() if len(precache_logs) == 1
+                              else "Flutter precache complete\n")
+                else:
+                    self.assertIn(argv[1:], (["config", "--no-analytics", "--no-enable-ohos"],
+                                            ["config", "--list"]))
+                log.write_text("Command: " + repr(list(map(str, argv))) + "\n\n" + output,
+                               encoding="utf-8")
+                if argv[1:] == ["precache", "--ios"] and len(precache_logs) == 1:
+                    raise RuntimeError("Command failed (1); see flutter-precache.log")
+                return output
+
+            with (
+                patch.object(ci, "checkout_flutter_release") as checkout,
+                patch.object(ci, "publish_environment"),
+                patch.object(ci, "environment", return_value=env),
+                patch.object(ci, "run", side_effect=command),
+                patch.object(ci.time, "sleep") as sleep,
+                patch.object(ci, "annotate_command_failure") as annotate,
+            ):
+                ci.setup_flutter(args, manifest)
+
+            checkout.assert_called_once_with(sdk, reports)
+            self.assertEqual(calls, [
+                [ci.flutter(args), "config", "--no-analytics", "--no-enable-ohos"],
+                [ci.flutter(args), "--version", "--machine"],
+                [ci.flutter(args), "config", "--list"],
+                [ci.flutter(args), "precache", "--ios"],
+                [ci.flutter(args), "precache", "--ios"],
+            ])
+            self.assertEqual(env, original_env)
+            self.assertEqual(ci.FLUTTER_COMMIT, version["frameworkRevision"])
+            self.assertEqual(ci.CORE_COMMIT, "97cad7ed134f6f9f3f1dae00a1a4a51586b4a524")
+            self.assertEqual(ci.TOOLING_COMMIT, "9d2eaf45940e5042637b3387b18292ed39223a4a")
+            self.assertEqual(manifest["flutter"]["version"], version)
+            self.assertTrue(manifest["flutter"]["tooling_overrides_verified_in_lock"])
+            self.assertEqual([row["status"] for row in manifest["flutter"]["bootstrap_attempts"]],
+                             ["passed"])
+            self.assertEqual([log.name for log in precache_logs],
+                             ["flutter-precache.log", "flutter-precache-attempt-2.log"])
+            self.assertEqual(manifest["flutter"]["precache_attempts"], [
+                {"attempt": 1, "log": "reports/flutter-precache.log", "status": "failed",
+                 "retry_reason": "pinned_ios_sky_engine_socket_dns", "retry_delay_seconds": 60},
+                {"attempt": 2, "log": "reports/flutter-precache-attempt-2.log", "status": "passed"},
+            ])
+            self.assertIn(_FLUTTER_IOS_SKY_ENGINE_URL, precache_logs[0].read_text(encoding="utf-8"))
+            self.assertIn("Flutter precache complete", precache_logs[1].read_text(encoding="utf-8"))
+            sleep.assert_called_once_with(60)
+            annotate.assert_not_called()
+
+    def test_ios_precache_retry_exhaustion_propagates_terminal_failure_and_log(self):
+        for terminal_output in (_flutter_ios_precache_dns_failure(),
+                                "TLS certificate verification failed\n"):
+            with self.subTest(output=terminal_output), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                args = argparse.Namespace(platform="ios", arch="arm64", flutter_root=root / "sdk")
+                reports = root / "reports"
+                env, manifest, calls = {"CI": "true"}, {"flutter": {}}, []
+                terminal_error = RuntimeError("Command failed (7); see flutter-precache-attempt-2.log")
+
+                def command(argv, log, **options):
+                    calls.append(log)
+                    self.assertEqual(argv, [ci.flutter(args), "precache", "--ios"])
+                    self.assertIs(options["env"], env)
+                    self.assertFalse(options["annotate_failure"])
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text(_flutter_ios_precache_dns_failure() if len(calls) == 1
+                                   else terminal_output, encoding="utf-8")
+                    if len(calls) == 1:
+                        raise RuntimeError("Command failed (1); see flutter-precache.log")
+                    raise terminal_error
+
+                with (
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci.time, "sleep") as sleep,
+                    patch.object(ci, "annotate_command_failure") as annotate,
+                ):
+                    with self.assertRaises(RuntimeError) as failure:
+                        ci.run_flutter_precache(args, manifest, reports, env)
+
+                self.assertIs(failure.exception, terminal_error)
+                self.assertEqual([log.name for log in calls],
+                                 ["flutter-precache.log", "flutter-precache-attempt-2.log"])
+                self.assertTrue(all(log.is_file() for log in calls))
+                self.assertEqual(calls[0].read_text(encoding="utf-8"), _flutter_ios_precache_dns_failure())
+                attempts = manifest["flutter"]["precache_attempts"]
+                self.assertEqual([row["status"] for row in attempts], ["failed", "failed"])
+                self.assertNotIn("retry_reason", attempts[1])
+                sleep.assert_called_once_with(60)
+                annotate.assert_called_once_with(calls[1], 7, terminal_output)
+
+    def test_ios_precache_does_not_retry_mixed_or_unmatched_failures(self):
+        observed = _flutter_ios_precache_dns_failure()
+        cases = [
+            ("wrong host", _flutter_ios_precache_dns_failure(
+                url=_FLUTTER_IOS_SKY_ENGINE_URL.replace(
+                    "flutter-ohos.obs.cn-south-1.myhuaweicloud.com", "example.invalid"),
+                host="example.invalid")),
+            ("wrong engine", _flutter_ios_precache_dns_failure(
+                url=_FLUTTER_IOS_SKY_ENGINE_URL.replace(
+                    "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106", "0" * 40))),
+            ("wrong artifact", _flutter_ios_precache_dns_failure(
+                url=_FLUTTER_IOS_SKY_ENGINE_URL.replace("sky_engine.zip", "other.zip"))),
+            ("URL suffix", _flutter_ios_precache_dns_failure(
+                url=_FLUTTER_IOS_SKY_ENGINE_URL + "?fallback=1")),
+            ("missing download failure", "\n".join(
+                line for line in observed.splitlines() if not line.startswith("Failed to download"))),
+            ("missing socket failure", "\n".join(
+                line for line in observed.splitlines() if not line.startswith("SocketException"))),
+            ("wrong DNS diagnostic", observed.replace("errno = 8", "errno = 7")),
+            ("duplicate failure", observed + observed),
+        ]
+        cases.extend(("mixed " + diagnostic, _flutter_ios_precache_dns_failure(extra=diagnostic + "\n"))
+                     for diagnostic in (
+                         "TLS certificate verification failed", "SSL handshake failure",
+                         "SHA256 checksum mismatch", "MD5 hash mismatch", "integrity violation",
+                         "No space left on device", "disk quota exceeded", "storage unavailable",
+                         "compiler error: deterministic failure", "Gradle build failed",
+                         "Operation timed out", "HTTP 429", "Configuration error",
+                         "SocketException: connection reset by peer",
+                         "HandshakeException: certificate verification",
+                         "Permission denied", "Failed to download https://example.invalid/other.zip",
+                     ))
+        for label, output in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                args = argparse.Namespace(platform="ios", arch="arm64", flutter_root=root / "sdk")
+                reports, manifest, calls = root / "reports", {"flutter": {}}, []
+
+                def command(argv, log, **options):
+                    calls.append(log)
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text(output, encoding="utf-8")
+                    raise RuntimeError("Command failed (1)")
+
+                with (
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci.time, "sleep") as sleep,
+                    patch.object(ci, "annotate_command_failure") as annotate,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "Command failed"):
+                        ci.run_flutter_precache(args, manifest, reports, {"CI": "true"})
+
+                self.assertEqual([log.name for log in calls], ["flutter-precache.log"])
+                sleep.assert_not_called()
+                annotate.assert_called_once_with(calls[0], 1, output)
+                self.assertEqual(manifest["flutter"]["precache_attempts"], [
+                    {"attempt": 1, "log": "reports/flutter-precache.log", "status": "failed"},
+                ])
+
+    def test_ios_precache_timeout_and_process_errors_never_retry_dns_output(self):
+        for error in (subprocess.TimeoutExpired(["flutter", "precache", "--ios"], 3600),
+                      PermissionError("Cannot execute Flutter")):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                args = argparse.Namespace(platform="ios", arch="arm64", flutter_root=root / "sdk")
+                manifest, calls = {"flutter": {}}, []
+
+                def command(argv, log, **options):
+                    calls.append(log)
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text(_flutter_ios_precache_dns_failure(), encoding="utf-8")
+                    raise error
+
+                with (
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci.time, "sleep") as sleep,
+                    patch.object(ci, "annotate_command_failure") as annotate,
+                ):
+                    with self.assertRaises(type(error)) as failure:
+                        ci.run_flutter_precache(args, manifest, root / "reports", {})
+
+                self.assertIs(failure.exception, error)
+                self.assertEqual(len(calls), 1)
+                sleep.assert_not_called()
+                code = 124 if isinstance(error, subprocess.TimeoutExpired) else 1
+                annotate.assert_called_once_with(calls[0], code, _flutter_ios_precache_dns_failure())
+                self.assertEqual(manifest["flutter"]["precache_attempts"][0]["status"], "failed")
+
+    def test_precache_keeps_single_command_behavior_outside_ios_arm64(self):
+        for platform, arch in (("macos", "x86_64"), ("android", "universal"),
+                               ("ohos", "arm64-v8a"), ("linux", "x64"),
+                               ("windows", "x64"), ("web", "web"), ("ios", "x86_64")):
+            with self.subTest(platform=platform, arch=arch):
+                args = argparse.Namespace(platform=platform, arch=arch, flutter_root=Path("sdk"))
+                reports, manifest, env = Path("reports"), {"flutter": {}}, {"CI": "true"}
+                self.assertFalse(ci.retryable_ios_precache_dns(
+                    _flutter_ios_precache_dns_failure(), platform, arch))
+                with (
+                    patch.object(ci, "run", side_effect=RuntimeError("Command failed (1)")) as run,
+                    patch.object(ci.time, "sleep") as sleep,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "Command failed"):
+                        ci.run_flutter_precache(args, manifest, reports, env)
+                run.assert_called_once_with([ci.flutter(args), "precache", "--" + platform],
+                                            reports / "flutter-precache.log", env=env)
+                sleep.assert_not_called()
+                self.assertEqual(manifest, {"flutter": {}})
+
     def test_sdk_fetch_preserves_release_tag_for_git_version_discovery(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -630,28 +928,224 @@ class ApplicationPackageTests(unittest.TestCase):
                                 ci.unsigned_ohos_profile()
                 self.assertEqual(path.read_bytes(), before)
 
+    def test_ohos_receiver_requires_hosted_environment_before_commands_or_writes(self):
+        environments = ({}, {"GITHUB_ACTIONS": "true"},
+                        {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"},
+                        {"GITHUB_ACTIONS": "false", "RUNNER_ENVIRONMENT": "github-hosted"})
+        for env in environments:
+            with self.subTest(env=env), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(platform="ohos", output=root / "artifact",
+                                          flutter_root=root / "sdk")
+                with (
+                    patch.object(ci, "ROOT", root), patch.dict(os.environ, env, clear=True),
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]),
+                    patch.object(ci, "run") as run,
+                    patch.object(ci, "unsigned_ohos_profile") as profile,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "GitHub-hosted Actions runner"):
+                        ci.build(args, {})
+                run.assert_not_called()
+                profile.assert_not_called()
+                self.assertFalse(args.output.exists())
+                self.assertFalse((root / "ohos").exists())
+
+    def test_ohos_receiver_starts_only_after_core_and_flutter_identity_checks(self):
+        for heads, message in ((["b" * 40], "Core checkout differs"),
+                               ([ci.CORE_COMMIT, "b" * 40], "Flutter checkout differs")):
+            with self.subTest(heads=heads):
+                args = argparse.Namespace(platform="ohos", flutter_root=Path("synthetic-sdk"))
+                with (
+                    patch.object(ci, "git_head", side_effect=heads),
+                    patch.object(ci, "sync_ohos_receiver") as sync,
+                    patch.object(ci, "unsigned_ohos_profile") as profile,
+                    patch.object(ci, "run") as run,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        ci.build(args, {})
+                sync.assert_not_called()
+                profile.assert_not_called()
+                run.assert_not_called()
+
+    def test_ohos_receiver_rejects_stale_source_run_attempt_or_core_context(self):
+        context = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                   "github_run_id": "123", "github_run_attempt": "2"}
+        for field, wrong in (("source_commit", "b" * 40), ("core_commit", "c" * 40),
+                             ("github_run_id", "122"), ("github_run_attempt", "1"),
+                             ("github_run_attempt", 2)):
+            with self.subTest(field=field, wrong=wrong), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(output=root / "artifact")
+                manifest = {**context, field: wrong}
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                            "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}),
+                    patch.object(ci, "git_head", return_value=context["source_commit"]),
+                    patch.object(ci, "run") as run,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "context differs"):
+                        ci.sync_ohos_receiver(args, manifest)
+                run.assert_not_called()
+                self.assertNotIn("ohos_receiver", manifest)
+                self.assertFalse(args.output.exists())
+                self.assertFalse((root / "ohos").exists())
+
+    def test_ohos_receiver_requires_current_run_and_attempt_without_fallback(self):
+        for run_id, attempt in (("", "1"), ("123", ""), ("0", "1"),
+                                ("123", "01"), ("123", "true")):
+            with self.subTest(run_id=run_id, attempt=attempt), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(output=root / "artifact")
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                            "GITHUB_RUN_ID": run_id, "GITHUB_RUN_ATTEMPT": attempt}),
+                    patch.object(ci, "git_head", return_value="a" * 40),
+                    patch.object(ci, "run") as run,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "current Actions run and attempt"):
+                        ci.sync_ohos_receiver(args, {})
+                run.assert_not_called()
+                self.assertFalse(args.output.exists())
+
+    def test_ohos_receiver_sync_or_check_failure_stops_before_hap_and_pass_evidence(self):
+        for failed_mode in ("--sync", "--check"):
+            with self.subTest(mode=failed_mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(platform="ohos", output=root / "artifact",
+                                          flutter_root=root / "sdk")
+                manifest = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                            "github_run_id": "123", "github_run_attempt": "2"}
+                calls = []
+
+                def command(argv, log, **options):
+                    mode = argv[3]
+                    calls.append(mode)
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_text("synthetic " + mode + " diagnostic\n", encoding="utf-8")
+                    if mode == failed_mode:
+                        raise RuntimeError("synthetic receiver failure")
+                    receiver_source_fixture(root)
+                    return ""
+
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                            "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}),
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT, "a" * 40]),
+                    patch.object(ci, "run", side_effect=command),
+                    patch.object(ci, "unsigned_ohos_profile") as profile,
+                    patch.object(ci, "run_flutter_build") as build,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "synthetic receiver failure"):
+                        ci.build(args, manifest)
+                self.assertEqual(calls, ["--sync"] if failed_mode == "--sync" else ["--sync", "--check"])
+                profile.assert_not_called()
+                build.assert_not_called()
+                self.assertNotIn("ohos_receiver", manifest)
+                self.assertFalse((args.output / "reports/ohos-receiver/binding.json").exists())
+                self.assertFalse((args.output / "reports/ohos-receiver/core").exists())
+                self.assertIn("synthetic", (args.output / "reports/ohos-receiver"
+                                           / (failed_mode[2:] + ".log")).read_text(encoding="utf-8"))
+
+    def test_ohos_receiver_withholds_evidence_for_wrong_manifest_pin_or_digest(self):
+        for invalid in ("pin", "digest"):
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(output=root / "artifact")
+                manifest = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                            "github_run_id": "123", "github_run_attempt": "2"}
+                receiver_source_fixture(root)
+                source = root / "ohos/entry/src/main/ets/interop/shared/core"
+                if invalid == "pin":
+                    path = source / "CORE-SOURCE-MANIFEST.json"
+                    path.write_bytes(path.read_bytes().replace(ci.CORE_COMMIT.encode("ascii"), b"b" * 40))
+                    (source / "CORE-SOURCE.sha256").write_bytes(
+                        (hashlib.sha256(path.read_bytes()).hexdigest() + "\n").encode("ascii"))
+                else:
+                    (source / "CORE-SOURCE.sha256").write_bytes(b"0" * 64 + b"\n")
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                            "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}),
+                    patch.object(ci, "git_head", return_value="a" * 40),
+                    patch.object(ci, "run", return_value=""),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "differs from its checked Core binding"):
+                        ci.sync_ohos_receiver(args, manifest)
+                self.assertNotIn("ohos_receiver", manifest)
+                self.assertFalse((args.output / "reports/ohos-receiver/binding.json").exists())
+                self.assertFalse((args.output / "reports/ohos-receiver/core").exists())
+
     def test_ohos_build_runs_flutter_hap_then_pinned_sdk_hvigor_assemble_app(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=root / "artifact",
                                       flutter_root=root / "sdk")
-            events = []
+            source_caps = (ci.ROOT / "toolchain/capabilities.json").read_bytes()
+            (root / "toolchain").mkdir()
+            (root / "toolchain/capabilities.json").write_bytes(source_caps + b"\n")
+            events, copied = [], {}
+            manifest = {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                        "github_run_id": "123", "github_run_attempt": "2", "device_tests": "not_run"}
 
             def command(argv, log, **kwargs):
                 events.append((argv, log, kwargs))
+                if "--sync" in argv:
+                    copied.update(receiver_source_fixture(root))
+                elif "--check" in argv:
+                    self.assertTrue((root / "ohos/entry/src/main/ets/interop/shared/core/index.ets").is_file())
+                    self.assertFalse((args.output / "reports/ohos-receiver/core").exists())
                 return ""
 
             with (
                 patch.object(ci, "ROOT", root),
-                patch.object(ci, "unsigned_ohos_profile") as profile,
-                patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]),
+                patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+                                        "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2"}),
+                patch.object(ci, "unsigned_ohos_profile", side_effect=lambda: events.append("profile")) as profile,
+                patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT, "a" * 40]),
                 patch.object(ci, "core_source_binding", return_value=(root, {})),
                 patch.object(ci, "run", side_effect=command),
                 patch.object(ci.payloads, "capture_app", return_value={"native": "fixture"}),
                 patch.object(ci, "collect", side_effect=lambda *unused: events.append("collect")),
             ):
-                ci.build(args, {})
+                ci.build(args, manifest)
             profile.assert_called_once_with()
+            core = root.parent / "qflistudio-core"
+            consumer = root / "ohos/entry/src/main/ets"
+            for index, mode in enumerate(("--sync", "--check")):
+                self.assertEqual(events[index][0], [
+                    sys.executable, "-B", core / "tool/interop/sync_ohos_receiver.py", mode,
+                    "--core-root", core, "--core-ref", ci.CORE_COMMIT, "--consumer-root", consumer])
+                self.assertEqual(events[index][1], args.output / "reports/ohos-receiver" / (mode[2:] + ".log"))
+                self.assertEqual(events[index][2]["cwd"], root)
+            self.assertEqual(events[2], "profile")
+            retained = args.output / "reports/ohos-receiver/core"
+            self.assertEqual({path.relative_to(retained).as_posix(): path.read_bytes()
+                              for path in retained.rglob("*") if path.is_file()}, copied)
+            source = consumer / "interop/shared/core"
+            self.assertEqual({path.relative_to(source).as_posix(): path.read_bytes()
+                              for path in source.rglob("*") if path.is_file()}, copied)
+            binding = json.loads((args.output / "reports/ohos-receiver/binding.json").read_text(encoding="utf-8"))
+            self.assertEqual(binding, manifest["ohos_receiver"])
+            self.assertEqual({key: binding[key] for key in ("source_commit", "core_commit", "github_run_id",
+                                                           "github_run_attempt")},
+                             {"source_commit": "a" * 40, "core_commit": ci.CORE_COMMIT,
+                              "github_run_id": "123", "github_run_attempt": "2"})
+            self.assertEqual(binding["source_manifest_sha256"],
+                             hashlib.sha256(copied["CORE-SOURCE-MANIFEST.json"]).hexdigest())
+            resource = root / "ohos/entry/src/main" / ci.OHOS_CAPABILITIES_MEMBER
+            expected_caps = ci.canonical_json(ci.capability_document(source_caps))
+            self.assertEqual(resource.read_bytes(), expected_caps)
+            self.assertEqual(binding["capabilities_sha256"], hashlib.sha256(expected_caps).hexdigest())
+            self.assertEqual((args.output / binding["source_manifest"]).read_bytes(),
+                             copied["CORE-SOURCE-MANIFEST.json"])
+            self.assertEqual((args.output / binding["source_digest"]).read_bytes(), copied["CORE-SOURCE.sha256"])
+            self.assertEqual(binding["verification"], "shared_source_synced_and_checked")
+            self.assertEqual(binding["runtime_integration"], "not_run")
+            self.assertEqual(binding["device_tests"], "not_run")
+            self.assertEqual(manifest["device_tests"], "not_run")
             self.assertEqual(events[-1], "collect")
             flutter_calls = [row for row in events if isinstance(row, tuple)
                              and row[0][:3] == [ci.flutter(args), "build", "hap"]]
@@ -671,6 +1165,28 @@ class ApplicationPackageTests(unittest.TestCase):
             self.assertEqual(options["env"]["FLUTTER_OHOS_STORAGE_BASE_URL"],
                              ci.FLUTTER_OHOS_STORAGE_BASE_URL)
             self.assertEqual(app_calls[0][0][0:2], ["hvigorw", "assembleApp"])
+
+    def test_non_ohos_build_does_not_synchronize_receiver_source(self):
+        for platform in ("android", "ios", "macos", "linux", "windows", "web"):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory).resolve()
+                args = argparse.Namespace(platform=platform, arch="fixture", output=root / "artifact",
+                                          flutter_root=root / "sdk")
+                with (
+                    patch.object(ci, "ROOT", root),
+                    patch.object(ci, "git_head", side_effect=[ci.CORE_COMMIT, ci.FLUTTER_COMMIT]),
+                    patch.object(ci, "sync_ohos_receiver") as sync,
+                    patch.object(ci, "run", return_value=""),
+                    patch.object(ci, "core_source_binding", return_value=(root, {})),
+                    patch.object(ci.payloads, "capture_app", return_value={}),
+                    patch.object(ci.payloads, "capture_app_native", return_value={}),
+                    patch.object(ci, "collect"),
+                ):
+                    manifest = {}
+                    ci.build(args, manifest)
+                sync.assert_not_called()
+                self.assertNotIn("ohos_receiver", manifest)
+                self.assertFalse((root / "ohos").exists())
 
     def test_macos_build_requires_ad_hoc_embedded_framework_signing(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -996,6 +1512,8 @@ class ApplicationPackageTests(unittest.TestCase):
                 "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "assembled"}}})
             app.write_bytes(ohos_app(embedded))
             report = ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+            self.assertEqual(report["capabilities_sha256"],
+                             hashlib.sha256(ohos_capability_bytes()).hexdigest())
             self.assertTrue(report["embedded_hap_payload_matches"])
             self.assertEqual(report["payload_comparison"],
                              "all_hap_member_sha256_except_root_pack.info")
@@ -1021,6 +1539,70 @@ class ApplicationPackageTests(unittest.TestCase):
             app.write_bytes(ohos_app(embedded)[:-22])
             with self.assertRaises((RuntimeError, zipfile.BadZipFile)):
                 ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+
+    def test_ohos_app_inspector_rejects_matching_invalid_capability_resources(self):
+        canonical = ohos_capability_bytes()
+        document = capability_document(canonical)
+        wrong = canonical_json({**document, "revision": document["revision"] + 1})
+        cases = (
+            ("missing", None, "OHOS HAP is missing resources/rawfile/qfli-toolchain/capabilities.json"),
+            ("empty", b"", "capability resource is not the canonical source document"),
+            ("trailing-lf", canonical + b"\n", "capability resource is not the canonical source document"),
+            ("pretty", json.dumps(document, indent=2).encode("utf-8"),
+             "capability resource is not the canonical source document"),
+            ("bom", b"\xef\xbb\xbf" + canonical, "capability resource is not the canonical source document"),
+            ("escaped", canonical.replace(b'"lua"', b'"\\u006cua"'),
+             "capability resource is not the canonical source document"),
+            ("wrong-revision", wrong, "capability resource is not the canonical source document"),
+            ("invalid-json", b"{", "capability resource is not the canonical source document"),
+            ("invalid-utf8", b"\xff", "capability resource is not the canonical source document"),
+        )
+        for label, capabilities, error in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                hap = ohos_hap(capabilities=capabilities)
+                standalone = root / "entry-default-unsigned.hap"
+                standalone.write_bytes(hap)
+                app = root / "ohos-default-unsigned.app"
+                app.write_bytes(ohos_app(hap))
+                # Matching HAP copies alone cannot establish canonical source identity.
+                with self.assertRaisesRegex(RuntimeError, error):
+                    ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+
+    def test_ohos_app_inspector_rejects_changed_embedded_capability_resources(self):
+        for capabilities in (None, ohos_capability_bytes() + b"\n"):
+            with self.subTest(capabilities=capabilities), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                standalone = root / "entry-default-unsigned.hap"
+                standalone.write_bytes(ohos_hap())
+                app = root / "ohos-default-unsigned.app"
+                app.write_bytes(ohos_app(ohos_hap(capabilities=capabilities)))
+                with self.assertRaisesRegex(RuntimeError, "payload differs from the standalone HAP"):
+                    ci.inspect_ohos_app(app, standalone, ci.OHOS_BUNDLE_NAME)
+
+    def test_ohos_collection_retains_the_actual_capability_resource_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "pubspec.yaml").write_text("version: 1.0.0+1\n", encoding="utf-8")
+            hap = ohos_hap()
+            hap_path = root / "build/ohos/hap/entry-default-unsigned.hap"
+            hap_path.parent.mkdir(parents=True)
+            hap_path.write_bytes(hap)
+            app = root / "ohos/build/outputs/default/ohos-default-unsigned.app"
+            app.parent.mkdir(parents=True)
+            app.write_bytes(ohos_app(hap))
+            output = root / "artifacts/app-ohos-arm64-v8a"
+            (output / "reports").mkdir(parents=True)
+            args = argparse.Namespace(platform="ohos", arch="arm64-v8a", output=output)
+            manifest = {}
+            with patch.object(ci, "ROOT", root), patch.object(ci, "inspect_mobile", return_value={}):
+                ci.collect(args, manifest, root)
+            reports = json.loads((output / "reports/package-inspection.json").read_text(encoding="utf-8"))
+            with zipfile.ZipFile(output / "packages" / hap_path.name) as archive:
+                resource = archive.read(OHOS_CAPABILITIES_MEMBER)
+            self.assertEqual(resource, ohos_capability_bytes())
+            self.assertEqual(reports[1]["capabilities_sha256"], hashlib.sha256(resource).hexdigest())
+            self.assertTrue(manifest["application_package"])
 
     def test_mobile_packages_are_listed_as_installers_without_the_store_bundle(self):
         with tempfile.TemporaryDirectory() as directory:

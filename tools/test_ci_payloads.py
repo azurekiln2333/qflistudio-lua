@@ -1,6 +1,7 @@
 """Stdlib regression tests; execute normal and -S discovery only on Actions."""
 
 import fnmatch
+import hashlib
 import io
 import json
 import plistlib
@@ -14,10 +15,18 @@ import zipfile
 from unittest.mock import patch
 
 import ci_payloads as ci
+from ci_toolchain_package import canonical_json, capability_document
+from inspect_lua_hap import OHOS_CAPABILITIES_MEMBER
 
 
 SOURCE = "a" * 40
 RUN = "123"
+_SOURCE_CAPABILITIES = object()
+
+
+def ohos_capability_bytes():
+    source = Path(__file__).resolve().parents[1] / "toolchain/capabilities.json"
+    return canonical_json(capability_document(source.read_bytes()))
 
 
 def elf(machine=62, kind=1):
@@ -35,21 +44,28 @@ def put(root, name, data):
 
 
 def ohos_hap_bytes(*, bundle_name=ci.OHOS_BUNDLE_NAME, module_name="entry",
-                   pack_info_module="entry", payload=b"flutter payload"):
+                   pack_info_module="entry", payload=b"flutter payload",
+                   capabilities=_SOURCE_CAPABILITIES):
+    if capabilities is _SOURCE_CAPABILITIES:
+        capabilities = ohos_capability_bytes()
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("module.json", json.dumps({"app": {"bundleName": bundle_name}}))
         archive.writestr("pack.info", json.dumps({"summary": {"app": {
             "bundleName": bundle_name, "moduleName": pack_info_module}}}))
         archive.writestr("entry/resources/payload.bin", payload)
+        if capabilities is not None:
+            archive.writestr(OHOS_CAPABILITIES_MEMBER, capabilities)
     return buffer.getvalue()
 
 
 def ohos_app_bytes(embedded_hap, *, bundle_name=ci.OHOS_BUNDLE_NAME):
+    with zipfile.ZipFile(io.BytesIO(embedded_hap)) as embedded:
+        metadata = json.loads(embedded.read("pack.info"))
+    metadata["summary"]["app"]["bundleName"] = bundle_name
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("pack.info", json.dumps({"summary": {"app": {
-            "bundleName": bundle_name}}}))
+        archive.writestr("pack.info", json.dumps(metadata))
         archive.writestr("entry-default-unsigned.hap", embedded_hap)
     return buffer.getvalue()
 
@@ -389,6 +405,7 @@ class PayloadTests(unittest.TestCase):
                             archive.writestr("pack.info", json.dumps({"summary": {"app": {
                                 "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "entry"}}}))
                             archive.writestr("entry/resources/payload.bin", b"fixture payload")
+                            archive.writestr(OHOS_CAPABILITIES_MEMBER, ohos_capability_bytes())
                         else:
                             archive.writestr("pack.info", json.dumps({"summary": {"app": {
                                 "bundleName": ci.OHOS_BUNDLE_NAME, "moduleName": "entry"}}}))
@@ -446,6 +463,11 @@ class PayloadTests(unittest.TestCase):
             self.assertEqual(ohos["packages"], [
                 "entry-default-unsigned.hap", "ohos-default-unsigned.app"])
             self.assertTrue(ohos["ohos_app"]["embedded_hap_payload_matches"])
+            hap = downloaded / "app-ohos-arm64-v8a/packages/entry-default-unsigned.hap"
+            with zipfile.ZipFile(hap) as archive:
+                resource = archive.read(OHOS_CAPABILITIES_MEMBER)
+            self.assertEqual(resource, ohos_capability_bytes())
+            self.assertEqual(ohos["ohos_app"]["capabilities_sha256"], hashlib.sha256(resource).hexdigest())
             self.assertTrue(ohos["ohos_app"]["app_pack_info_matches_embedded_hap"])
             self.assertEqual(ohos["ohos_app"]["payload_comparison"],
                              "all_hap_member_sha256_except_root_pack.info")
@@ -455,6 +477,34 @@ class PayloadTests(unittest.TestCase):
             (downloaded / "app-web-browser").rename(root / "missing-app")
             with self.assertRaises((RuntimeError, FileNotFoundError)):
                 ci.verify_set(downloaded, "apps", SOURCE, RUN)
+
+    def test_ohos_download_verifier_rejects_matching_invalid_capability_resources(self):
+        canonical = ohos_capability_bytes()
+        document = capability_document(canonical)
+        wrong = canonical_json({**document, "revision": document["revision"] + 1})
+        cases = (
+            ("missing", None, "OHOS HAP is missing resources/rawfile/qfli-toolchain/capabilities.json"),
+            ("trailing-lf", canonical + b"\n", "capability resource is not the canonical source document"),
+            ("pretty", json.dumps(document, indent=2).encode("utf-8"),
+             "capability resource is not the canonical source document"),
+            ("wrong-revision", wrong, "capability resource is not the canonical source document"),
+            ("invalid-json", b"{}", "capability resource is not the canonical source document"),
+        )
+        for label, capabilities, error in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                root = self.app_fixture(Path(directory), "ohos", "arm64-v8a")
+                hap = ohos_hap_bytes(payload=b"fixture payload", capabilities=capabilities)
+                put(root, "packages/entry-default-unsigned.hap", hap)
+                put(root, "packages/ohos-default-unsigned.app", ohos_app_bytes(hap))
+                # Rebind outer receipts so the resource check, not a stale hash, rejects.
+                manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+                for receipt in manifest["packages"]:
+                    path = root / receipt["path"]
+                    receipt.update(bytes=path.stat().st_size, sha256=ci.sha256(path))
+                ci.write_json(root / "manifest.json", manifest)
+                self.checksums(root)
+                with self.assertRaisesRegex(RuntimeError, error):
+                    ci.verify_app(root, "ohos", "arm64-v8a", SOURCE, RUN)
 
     def test_complete_native_artifact_set_includes_combined_ohos_and_ios(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -527,7 +577,7 @@ class PayloadTests(unittest.TestCase):
 
     def test_workflow_checkouts_bind_application_to_pr_head_and_core_to_fixed_pin(self):
         head_ref = "${{ github.event.pull_request.head.sha || github.sha }}"
-        expected_core = "8e031313ffc8d531c5a6b4d131f721f35da04c86"
+        expected_core = "97cad7ed134f6f9f3f1dae00a1a4a51586b4a524"
         for workflow in ("apps", "native"):
             with self.subTest(workflow=workflow):
                 text = (ci.ROOT / f".github/workflows/{workflow}.yml").read_text(encoding="utf-8")

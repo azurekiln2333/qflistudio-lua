@@ -11,6 +11,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -19,12 +20,13 @@ import zipfile
 
 import ci_app_installers as installers
 import ci_payloads as payloads
-from inspect_lua_hap import (CORE_ASSETS, OHOS_BUNDLE_NAME, REQUIRED_EXPORTS,
+from ci_toolchain_package import canonical_json, capability_document
+from inspect_lua_hap import (CORE_ASSETS, OHOS_BUNDLE_NAME, OHOS_CAPABILITIES_MEMBER, REQUIRED_EXPORTS,
                             core_source_binding, elf_info, inspect_ohos_app)
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CORE_COMMIT = "8e031313ffc8d531c5a6b4d131f721f35da04c86"
+CORE_COMMIT = "97cad7ed134f6f9f3f1dae00a1a4a51586b4a524"
 FLUTTER_REPOSITORY = "https://gitcode.com/CPF-Flutter/flutter_flutter.git"
 FLUTTER_TAG = "3.41.9+ohos-1.0.2"
 FLUTTER_COMMIT = "62357a93d653bf844f730bb1f4b7cc9e2139d14e"
@@ -33,6 +35,7 @@ ENGINE_COMMIT = "42d3d75a56efe1a2e9902f52dc8006099c45d937"
 OHOS_ENGINE_COMMIT = "4cbeea6a36f7aea39a60f2c5d57b1ffd84bfd106"
 FLUTTER_OHOS_STORAGE_BASE_URL = "https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com"
 FLUTTER_BOOTSTRAP_RETRY_DELAY_SECONDS = 60
+FLUTTER_PRECACHE_RETRY_DELAY_SECONDS = 60
 OHOS_SDK_RELEASE = "26.0.0.821"
 OHOS_SDK_SHA256 = "0cbdf7ac5c1be1e42694d448ffaee0c0be0ba9a948197e2bc5b61ca5bdc481f2"
 OHOS_PARTS = {
@@ -336,6 +339,71 @@ def run_flutter_bootstrap_config(args, manifest, reports, env, ohos_flag):
         return result
 
 
+def retryable_ios_precache_dns(output, platform, arch):
+    """Match only the observed iOS sky_engine download's pinned DNS failure."""
+    if platform != "ios" or arch != "arm64":
+        return False
+    host = "flutter-ohos.obs.cn-south-1.myhuaweicloud.com"
+    url = (f"{FLUTTER_OHOS_STORAGE_BASE_URL}/flutter_infra_release/flutter/"
+           f"{OHOS_ENGINE_COMMIT}/sky_engine.zip")
+    download_failure = (f"Failed to download {url}. Ensure you have network connectivity "
+                        "and then try again.")
+    dns_failure = (f"SocketException: Failed host lookup: '{host}' "
+                   "(OS Error: nodename nor servname provided, or not known, errno = 8)")
+    lines = [line.strip() for line in output.splitlines()]
+    if lines.count(download_failure) != 1 or lines.count(dns_failure) != 1:
+        return False
+    # Remove only the complete observed failure pair. Other diagnostics must
+    # still reject recovery, including a second download or socket failure.
+    diagnostics = "\n".join(line for line in lines
+                            if line not in (download_failure, dns_failure))
+    disallowed = re.compile(
+        r"(?i)(?:\b(?:tls|ssl|certificate|integrity|checksum|sha-?256|md5|hash|"
+        r"compiler|compilation|xcodebuild|hvigor|[a-z]*exception|error|failed|failure|fatal|"
+        r"mismatch|corrupt|invalid|timeout|timed\s+out|denied|refused)\b|"
+        r"\b(?:no space left|disk full|out of space|insufficient space|not enough space|"
+        r"disk quota exceeded|segmentation fault)\b|\bHTTP\s+[45]\d\d\b|"
+        r"\b(?:disk|storage)\b[^\r\n]{0,120}\b(?:full|exhausted|quota|unavailable)\b|"
+        r"\b(?:full|exhausted|quota|unavailable)\b[^\r\n]{0,120}\b(?:disk|storage)\b)"
+    )
+    return not disallowed.search(diagnostics)
+
+
+def run_flutter_precache(args, manifest, reports, env):
+    """Retry once for the pinned iOS sky_engine DNS outage only."""
+    argv = [flutter(args), "precache", "--" + args.platform]
+    if args.platform != "ios" or args.arch != "arm64":
+        return run(argv, reports / "flutter-precache.log", env=env)
+    attempts = manifest["flutter"].setdefault("precache_attempts", [])
+    for attempt in (1, 2):
+        log = reports / ("flutter-precache.log" if attempt == 1 else
+                         f"flutter-precache-attempt-{attempt}.log")
+        evidence = {"attempt": attempt, "log": f"reports/{log.name}", "status": "started"}
+        attempts.append(evidence)
+        try:
+            result = run(argv, log, env=env, annotate_failure=False)
+        except Exception as error:
+            evidence["status"] = "failed"
+            output = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+            if (attempt == 1 and isinstance(error, RuntimeError) and
+                    retryable_ios_precache_dns(output, args.platform, args.arch)):
+                evidence.update(retry_reason="pinned_ios_sky_engine_socket_dns",
+                                retry_delay_seconds=FLUTTER_PRECACHE_RETRY_DELAY_SECONDS)
+                print("Pinned iOS sky_engine DNS lookup failed; retrying Flutter precache "
+                      f"once in {FLUTTER_PRECACHE_RETRY_DELAY_SECONDS}s.", flush=True)
+                time.sleep(FLUTTER_PRECACHE_RETRY_DELAY_SECONDS)
+                continue
+            code = 124 if isinstance(error, subprocess.TimeoutExpired) else 1
+            if isinstance(error, RuntimeError):
+                match = re.search(r"Command failed \((\d+)\)", str(error))
+                if match:
+                    code = int(match.group(1))
+            annotate_command_failure(log, code, output)
+            raise
+        evidence["status"] = "passed"
+        return result
+
+
 def setup_flutter(args, manifest):
     sdk = args.flutter_root
     reports = args.output / "reports"
@@ -372,7 +440,7 @@ def setup_flutter(args, manifest):
     if flag:
         run([flutter(args), "config", flag], reports / "flutter-platform-config.log", env=sdk_env)
     run([flutter(args), "config", "--list"], reports / "flutter-effective-config.log", env=sdk_env)
-    run([flutter(args), "precache", "--" + args.platform], reports / "flutter-precache.log", env=sdk_env)
+    run_flutter_precache(args, manifest, reports, sdk_env)
     resolved_locks = []
     for source in (sdk / "pubspec.lock", sdk / "packages/flutter_tools/pubspec.lock"):
         if source.exists():
@@ -753,12 +821,74 @@ def collect(args, manifest, core):
     manifest["verification"] = "release_compiled_and_package_inspected"
 
 
-def build(args, manifest):
+def sync_ohos_receiver(args, manifest=None):
+    """Retain pinned receiver source evidence; this is not runtime acceptance."""
+    if (os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"):
+        raise RuntimeError("OHOS receiver synchronization requires a GitHub-hosted Actions runner")
+    context = {
+        "source_commit": git_head(ROOT), "core_commit": CORE_COMMIT,
+        "github_run_id": os.environ.get("GITHUB_RUN_ID"),
+        "github_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+    }
+    if re.fullmatch(r"[0-9a-f]{40}", context["source_commit"]) is None:
+        raise RuntimeError("OHOS receiver source requires the exact application checkout SHA")
+    for key in ("github_run_id", "github_run_attempt"):
+        if re.fullmatch(r"[1-9][0-9]*", context[key] or "") is None:
+            raise RuntimeError("OHOS receiver source requires the current Actions run and attempt")
+    if manifest is not None and any(manifest.get(key) != value for key, value in context.items()):
+        raise RuntimeError("OHOS receiver source context differs from the application manifest")
+
+    core = ROOT.parent / "qflistudio-core"
+    consumer = ROOT / "ohos/entry/src/main/ets"
+    reports = args.output / "reports/ohos-receiver"
+    command = [sys.executable, "-B", core / "tool/interop/sync_ohos_receiver.py"]
+    inputs = ["--core-root", core, "--core-ref", CORE_COMMIT, "--consumer-root", consumer]
+    run([*command, "--sync", *inputs], reports / "sync.log", cwd=ROOT)
+    run([*command, "--check", *inputs], reports / "check.log", cwd=ROOT)
+
+    source = consumer / "interop/shared/core"
+    source_manifest = source / "CORE-SOURCE-MANIFEST.json"
+    raw_manifest = source_manifest.read_bytes()
+    source_digest = hashlib.sha256(raw_manifest).hexdigest()
+    source_record = json.loads(raw_manifest)
+    if (source_record.get("sourceRevision") != CORE_COMMIT
+            or (source / "CORE-SOURCE.sha256").read_bytes() != (source_digest + "\n").encode("ascii")):
+        raise RuntimeError("OHOS receiver source manifest differs from its checked Core binding")
+    capabilities = canonical_json(capability_document((ROOT / "toolchain/capabilities.json").read_bytes()))
+    resource = ROOT / "ohos/entry/src/main" / OHOS_CAPABILITIES_MEMBER
+    resource.parent.mkdir(parents=True, exist_ok=True)
+    resource.write_bytes(capabilities)
+    # The Core check established the complete source closure. Keep those exact
+    # bytes, including both provenance files, separate from application packages.
+    retained = reports / "core"
+    shutil.copytree(source, retained)
+    evidence = {
+        "schema": 1, **context,
+        "verification": "shared_source_synced_and_checked",
+        "consumer_root": consumer.relative_to(ROOT).as_posix(),
+        "source_manifest": (retained / source_manifest.name).relative_to(args.output).as_posix(),
+        "source_manifest_sha256": source_digest,
+        "capabilities_sha256": hashlib.sha256(capabilities).hexdigest(),
+        "source_digest": (retained / "CORE-SOURCE.sha256").relative_to(args.output).as_posix(),
+        "runtime_integration": "not_run", "device_tests": "not_run",
+    }
+    write_json(reports / "binding.json", evidence)
+    if manifest is not None:
+        manifest["ohos_receiver"] = evidence
+
+
+def require_core_checkout():
     if git_head(ROOT.parent / "qflistudio-core") != CORE_COMMIT:
         raise RuntimeError("Core checkout differs from the pinned revision")
+
+
+def build(args, manifest):
+    require_core_checkout()
     if git_head(args.flutter_root) != FLUTTER_COMMIT:
         raise RuntimeError("Flutter checkout differs from the pinned revision")
     if args.platform == "ohos":
+        sync_ohos_receiver(args, manifest)
         unsigned_ohos_profile()
     reports = args.output / "reports"
     build_env = environment()
@@ -851,7 +981,8 @@ def write_checksums(output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("init", "setup-flutter", "setup-ohos", "build", "finalize"))
+    parser.add_argument("command", choices=("init", "setup-flutter", "setup-ohos", "prepare-ohos-source",
+                                            "build", "finalize"))
     parser.add_argument("--platform", default=os.environ.get("QFLI_PLATFORM"), choices=tuple(SIGNING))
     parser.add_argument("--arch", default=os.environ.get("QFLI_ARCH"))
     parser.add_argument("--output-dir", type=Path)
@@ -859,6 +990,13 @@ def main():
                         default=Path(os.environ.get("QFLI_FLUTTER_ROOT", str(Path(os.environ.get("RUNNER_TEMP", tempfile.gettempdir())) / "qfli-flutter-oh"))))
     parser.add_argument("--job-status", default="success", choices=("success", "failure", "cancelled"))
     args = parser.parse_args()
+    if args.command == "prepare-ohos-source":
+        if not args.output_dir:
+            parser.error("prepare-ohos-source requires --output-dir for its source receipt")
+        args.output = args.output_dir.resolve()
+        require_core_checkout()
+        sync_ohos_receiver(args)
+        return
     if not args.platform or not args.arch:
         parser.error("--platform and --arch (or QFLI_PLATFORM/QFLI_ARCH) are required")
     args.output = (args.output_dir or ROOT / f"build/app-artifacts/app-{args.platform}-{args.arch}").resolve()

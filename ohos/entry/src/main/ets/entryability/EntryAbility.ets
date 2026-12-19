@@ -9,6 +9,8 @@ import { systemShare } from '@kit.ShareKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { BusinessError } from '@kit.BasicServicesKit';
+// Compile the pinned receiver alongside the ability while its runtime ports are pending.
+import '../interop/shared/core/index';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
 import { handlePickerCall, isPickerMethod } from './PickerBridge';
 

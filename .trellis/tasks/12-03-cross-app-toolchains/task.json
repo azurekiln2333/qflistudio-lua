@@ -1,0 +1,33 @@
+{
+  "id": "cross-app-toolchains",
+  "name": "cross-app-toolchains",
+  "title": "Deliver the Lua Android and OHOS cross-app toolchains",
+  "description": "Implement the approved Lua boundary of Next amendment 5, with genuine Android executables, a universal extension APK, shared OHOS receiver integration and exact-source hosted evidence.",
+  "status": "in_progress",
+  "dev_type": "fullstack",
+  "scope": "toolchain",
+  "package": null,
+  "priority": "P1",
+  "creator": "lichengyu",
+  "assignee": "lichengyu",
+  "createdAt": "2026-12-03",
+  "completedAt": null,
+  "branch": "feat/cross-app-toolchains-20261203",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": "https://github.com/azurekiln2333/qflistudio-lua/pull/2",
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "The user authorized continuation and parallel Pi implementation on December 3. On December 4, the user continued the coordinator's exact-SHA proposal to select Core 97cad7ed134f6f9f3f1dae00a1a4a51586b4a524. Keep the archived rollout and its preserved runtime pointers unchanged. Root owns Git and CI. The accepted Core source receipt is separate from consumer authorization. New exact-head Lua CI for the pin wave is pending; OHOS bridge/stage/grant integration remains incomplete and its actions remain empty. Actual Next UID/harness/uploader/verifier pins remain undelivered. Keep PR #2 draft; contract or component evidence does not establish full integration or availability.",
+  "meta": {
+    "contract_repository": "azurekiln2333/qflistudio-next",
+    "contract_sha": "67b384e0be946af43796852ceb920f15ee0b5c42",
+    "previous_contract_sha": "bd9a9e5fd29ed2fbdaef3309efb719ea43fcbfcd",
+    "baseline_sha": "b708c83949ab552039a06a1335d512c4b2249162",
+    "selected_core_sha": "97cad7ed134f6f9f3f1dae00a1a4a51586b4a524",
+    "preserved_untracked_path": "icon/"
+  }
+}

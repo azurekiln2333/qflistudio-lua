@@ -253,6 +253,7 @@
     ],
     "specs": [
       ".trellis/spec/backend/application-ci.md",
+      ".trellis/spec/backend/cross-app-toolchain.md",
       ".trellis/spec/backend/database-guidelines.md",
       ".trellis/spec/backend/directory-structure.md",
       ".trellis/spec/backend/error-handling.md",

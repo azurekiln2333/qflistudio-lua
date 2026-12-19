@@ -20,6 +20,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [Quality Guidelines](./quality-guidelines.md) | Cloud validation and pinned sibling context injection | Defined |
 | [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | To fill |
 | [Lua Toolchain](./lua-toolchain.md) | Native/FFI contracts, packaging, and verification | Defined |
+| [Cross-app Toolchain](./cross-app-toolchain.md) | Separate executable, snapshot, package and hosted gates | Defined |
 | [Script Toolchain](./script-toolchain.md) | Offline JS/TS and POSIX shell, snapshot diagnostics | Defined |
 | [Native CI](./native-ci.md) | GitHub native matrix, artifacts and verification boundaries | Defined |
 | [Application CI](./application-ci.md) | Complete Flutter packages, fixed inputs and cloud verification | Defined |

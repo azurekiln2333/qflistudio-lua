@@ -10,6 +10,8 @@ import urllib.parse
 import urllib.request
 import zipfile
 
+from ci_toolchain_package import PackageError, canonical_json, capability_document
+
 
 # Keep the package gate aligned with the symbols actually looked up by
 # LuaToolchain, LuaDebugger and ScriptToolchain. A version symbol alone does not
@@ -38,6 +40,7 @@ CORE_ASSETS = (
     "assets/tutorials/lua.json",
 )
 OHOS_BUNDLE_NAME = "com.azurekiln.qfli.script"
+OHOS_CAPABILITIES_MEMBER = "resources/rawfile/qfli-toolchain/capabilities.json"
 
 
 def digest(data):
@@ -171,7 +174,7 @@ def _ohos_bundle_names(value):
 
 
 def inspect_ohos_app(app_path, hap_path, expected_bundle_name):
-    """Compare the standalone and APP-embedded HAP, except packer-owned pack.info."""
+    """Verify canonical capabilities and HAP payload identity, except pack.info."""
     app_path, hap_path = pathlib.Path(app_path), pathlib.Path(hap_path)
 
     def module_bundle_name(archive, hashes, member):
@@ -185,9 +188,17 @@ def inspect_ohos_app(app_path, hap_path, expected_bundle_name):
         return name
 
     try:
+        # Bind to the inspector's exact app checkout, never package-side source.
+        source = pathlib.Path(__file__).resolve().parents[1] / "toolchain/capabilities.json"
+        expected_capabilities = canonical_json(capability_document(source.read_bytes()))
         with zipfile.ZipFile(hap_path) as standalone:
             standalone_hashes = _ohos_archive_hashes(standalone)
             name = module_bundle_name(standalone, standalone_hashes, "module.json")
+            if OHOS_CAPABILITIES_MEMBER not in standalone_hashes:
+                raise RuntimeError(f"OHOS HAP is missing {OHOS_CAPABILITIES_MEMBER}")
+            if (standalone.getinfo(OHOS_CAPABILITIES_MEMBER).file_size != len(expected_capabilities)
+                    or standalone.read(OHOS_CAPABILITIES_MEMBER) != expected_capabilities):
+                raise RuntimeError("OHOS HAP capability resource is not the canonical source document")
         with zipfile.ZipFile(app_path) as app_archive:
             app_hashes = _ohos_archive_hashes(app_archive)
             if "pack.info" not in app_hashes:
@@ -212,7 +223,8 @@ def inspect_ohos_app(app_path, hap_path, expected_bundle_name):
                 raise RuntimeError("OHOS APP HAP pack.info bundleName differs from the approved application")
             if app_hashes["pack.info"] != embedded_hashes["pack.info"]:
                 raise RuntimeError("OHOS APP and embedded HAP pack.info contents differ")
-    except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError, KeyError) as error:
+    except (OSError, zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError, KeyError,
+            PackageError) as error:
         raise RuntimeError(f"Invalid OHOS HAP/APP package: {error}") from error
     # The official APP packer rewrites only this root metadata member in each HAP.
     standalone_payload = {key: value for key, value in standalone_hashes.items() if key != "pack.info"}
@@ -224,6 +236,7 @@ def inspect_ohos_app(app_path, hap_path, expected_bundle_name):
         "app_sha256": digest(app_path.read_bytes()), "hap": hap_path.name,
         "hap_bytes": hap_path.stat().st_size, "hap_sha256": digest(hap_path.read_bytes()),
         "bundleName": name, "embedded_hap": embedded_name,
+        "capabilities_sha256": standalone_hashes[OHOS_CAPABILITIES_MEMBER],
         "embedded_hap_payload_matches": True, "payload_members": len(standalone_payload),
         "payload_comparison": "all_hap_member_sha256_except_root_pack.info",
         "app_pack_info_sha256": app_hashes["pack.info"],
